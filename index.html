@@ -1,0 +1,923 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>投資總資產紀錄</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<style>
+:root{
+  /* 版面：白色版面＋深綠主視覺帶；石色卡片、髮絲線分隔、膠囊按鈕 */
+  --bg:#ffffff; --panel:#ffffff; --ink:#17171c; --sub:#75758a; --line:#d9d9dd; --chip:#eeece7; --est:#93939f;
+  --focus:#4c6ee6; --form-focus:#9b60aa;
+  --up:#c4322b; --down:#0a7a55;
+  --total:#1b2a4a; --stock:#1863dc; --fut:#ff7759; --us:#071829; --lent:#9b60aa;
+  --band:#1b2a4a; --on-band:#ffffff; --band-sub:rgba(255,255,255,.66); --band-line:rgba(255,255,255,.28);
+  --band-up:#ffad9b; --band-down:#8de3bf;
+  --btn:#17171c; --on-btn:#ffffff;
+  --f-display:"Inter","Noto Sans TC","PingFang TC",sans-serif;
+  --f-body:"Inter","Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif;
+  --f-mono:"IBM Plex Mono","Noto Sans TC","PingFang TC",monospace;
+  box-sizing:border-box; padding-top:env(safe-area-inset-top,0px); padding-bottom:env(safe-area-inset-bottom,0px);
+}
+@media (prefers-color-scheme: dark){ :root:not([data-theme="light"]){
+  --bg:#0f0f13; --panel:#17171c; --ink:#f2f2f4; --sub:#93939f; --line:#2c2c34; --chip:#202027; --est:#6a6a78;
+  --focus:#8aa2ff; --form-focus:#c99bd6;
+  --up:#ff7a6e; --down:#4fd1a0;
+  --total:#a9bce6; --stock:#7aa7ff; --fut:#ff9a80; --us:#b7c4dd; --lent:#c99bd6;
+  --btn:#ffffff; --on-btn:#17171c; color-scheme:dark; }}
+:root[data-theme="dark"]{
+  --bg:#0f0f13; --panel:#17171c; --ink:#f2f2f4; --sub:#93939f; --line:#2c2c34; --chip:#202027; --est:#6a6a78;
+  --focus:#8aa2ff; --form-focus:#c99bd6;
+  --up:#ff7a6e; --down:#4fd1a0;
+  --total:#a9bce6; --stock:#7aa7ff; --fut:#ff9a80; --us:#b7c4dd; --lent:#c99bd6;
+  --btn:#ffffff; --on-btn:#17171c; color-scheme:dark; }
+*,*::before,*::after{box-sizing:inherit}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:"Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif;font-size:15px;line-height:1.6}
+.num{font-family:"Barlow Semi Condensed","Noto Sans TC",sans-serif;font-variant-numeric:tabular-nums}
+.wrap{max-width:1080px;margin:0 auto;padding:20px 16px 48px}
+header.top{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:12px 24px;margin-bottom:14px}
+.title h1{font-size:15px;font-weight:500;color:var(--sub);margin:0}
+.big{font-size:52px;font-weight:600;line-height:1.05;letter-spacing:-.5px}
+.big small{font-size:22px;font-weight:500;margin-left:4px;color:var(--sub)}
+.delta{font-size:18px;font-weight:600;margin-left:6px}
+.up{color:var(--up)} .down{color:var(--down)} .flat{color:var(--sub)}
+nav.tabs{display:flex;gap:4px;background:var(--chip);padding:4px;border-radius:10px}
+nav.tabs button{border:0;background:none;color:var(--sub);font:inherit;font-weight:500;padding:6px 14px;border-radius:7px;cursor:pointer}
+nav.tabs button[aria-selected="true"]{background:var(--panel);color:var(--ink);box-shadow:0 1px 2px rgba(0,0,0,.08)}
+section.panel{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px;margin-bottom:14px}
+.chartbar{display:flex;flex-wrap:wrap;gap:8px 16px;justify-content:space-between;align-items:center;margin-bottom:8px}
+.seg{display:flex;gap:4px}
+.seg button,.chips button{font:inherit;font-size:13px;border:1px solid var(--line);background:none;color:var(--sub);padding:3px 10px;border-radius:999px;cursor:pointer}
+.seg button[aria-pressed="true"]{background:var(--ink);color:var(--panel);border-color:var(--ink)}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chips button{display:inline-flex;align-items:center;gap:6px}
+.chips button i{width:10px;height:10px;border-radius:2px;display:inline-block}
+.chips button[aria-pressed="false"]{opacity:.45;text-decoration:line-through}
+.chartbox{position:relative;height:340px}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:1px;background:var(--line);border:1px solid var(--line);border-radius:14px;overflow:hidden;margin-bottom:14px}
+.stat{background:var(--panel);padding:12px 14px}
+.stat .k{font-size:13px;color:var(--sub)}
+.stat .v{font-size:26px;font-weight:600;line-height:1.2}
+.stat .d{font-size:12px;color:var(--sub)}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+@media (max-width:760px){.two{grid-template-columns:1fr}.big{font-size:42px}.chartbox{height:260px}}
+h2{font-size:16px;margin:0 0 10px;font-weight:700}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{padding:6px 8px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+th{font-weight:500;color:var(--sub);font-size:13px;position:sticky;top:0;background:var(--panel)}
+th:first-child,td:first-child{text-align:left}
+td.est{color:var(--est);font-style:italic}
+tbody tr.click{cursor:pointer}
+tbody tr.click:hover{background:var(--chip)}
+.tall{max-height:420px;overflow:auto}
+form.entry{display:grid;grid-template-columns:repeat(2,1fr);gap:10px 12px}
+label{display:flex;flex-direction:column;font-size:13px;color:var(--sub);gap:3px}
+input,textarea,select{font:inherit;font-size:15px;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:7px 9px;width:100%}
+textarea{min-height:200px;font-size:14px;line-height:1.5}
+.full{grid-column:1/-1}
+.btns{display:flex;flex-wrap:wrap;gap:8px}
+.btn{font:inherit;font-weight:500;border-radius:8px;padding:7px 14px;cursor:pointer;border:1px solid var(--line);background:var(--panel);color:var(--ink)}
+.btn.primary{background:var(--total);border-color:var(--total);color:#fff}
+:root[data-theme="dark"] .btn.primary{color:#12171D}
+@media (prefers-color-scheme: dark){ :root:not([data-theme="light"]) .btn.primary{color:#12171D}}
+.btn.danger{color:var(--up)}
+button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+.hint{font-size:13px;color:var(--sub);margin:6px 0 0}
+.warn{font-size:13px;margin:8px 0;padding:8px 10px;border-radius:8px;background:var(--chip)}
+.warn li{margin:2px 0}
+.toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--ink);color:var(--panel);padding:8px 16px;border-radius:8px;font-size:14px;opacity:0;transition:opacity .2s;pointer-events:none}
+.toast.show{opacity:1}
+.empty{padding:40px 10px;text-align:center;color:var(--sub)}
+.settings{display:flex;flex-wrap:wrap;gap:12px;align-items:flex-end}
+.settings label{width:auto}
+.settings input{width:110px}
+[hidden]{display:none!important}
+.hero{display:flex;flex-wrap:wrap;align-items:flex-end;gap:6px 18px;margin-bottom:12px}
+.incl{display:flex;flex-wrap:wrap;align-items:center;gap:6px;font-size:13px;color:var(--sub)}
+.incl button{font:inherit;font-size:13px;border:1px solid var(--line);background:none;color:var(--sub);padding:3px 10px 3px 8px;border-radius:999px;cursor:pointer;display:inline-flex;align-items:center;gap:5px}
+.incl button::before{content:"";width:12px;height:12px;border-radius:3px;border:1.5px solid currentColor;box-sizing:border-box}
+.incl button[aria-pressed="true"]{color:var(--ink);border-color:var(--c)}
+.incl button[aria-pressed="true"]::before{background:var(--c);border-color:var(--c)}
+.cards{display:grid;grid-template-columns:repeat(5,minmax(132px,1fr));gap:8px;margin-bottom:14px;overflow-x:auto;padding-bottom:2px}
+.card{font:inherit;text-align:left;cursor:pointer;background:var(--panel);border:1px solid var(--line);border-left:4px solid var(--c);border-radius:10px;padding:10px 12px;color:var(--ink)}
+.card[aria-pressed="true"]{outline:2px solid var(--c);outline-offset:-1px}
+.card .n{font-size:13px;color:var(--sub);display:flex;justify-content:space-between;gap:6px}
+.card .n em{font-style:normal;font-size:11px;border:1px solid var(--line);border-radius:4px;padding:0 4px}
+.card .v{font-size:24px;font-weight:600;line-height:1.25}
+.card .d{font-size:13px;font-weight:500}
+.card.off .v{color:var(--sub)}
+.viewtitle{font-size:16px;font-weight:700}
+.reclist{list-style:none;margin:0;padding:0}
+.reclist li{border-bottom:1px solid var(--line);padding:10px 4px;cursor:pointer}
+.reclist li:active{background:var(--chip)}
+.reclist .top{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.reclist .dt{font-weight:600;font-size:16px}
+.reclist .sum{font-size:15px;color:var(--sub)}
+.reclist .sum b{color:var(--ink);font-size:17px;font-weight:600}
+.reclist .vals{display:flex;flex-wrap:wrap;gap:4px 14px;margin-top:4px;font-size:14px}
+.reclist .vals span{white-space:nowrap}
+.reclist .vals i{font-style:normal;color:var(--sub);font-size:12px;margin-right:4px;padding-left:8px;border-left:3px solid var(--c)}
+.reclist .nt{font-size:13px;color:var(--sub);margin-top:2px}
+.more{display:block;width:100%;margin-top:10px}
+.mobile-only{display:none}
+@media (max-width:760px){
+  .desk-only{display:none}
+  .mobile-only{display:block}
+  .tall{max-height:none;overflow:visible}
+  th,td{padding:6px 5px}
+  th{position:static}
+  .wrap{padding:14px 12px 40px}
+  section.panel{padding:14px 12px}
+  form.entry{gap:10px}
+  input,select{font-size:16px}
+}
+@media (max-width:760px){.cards{grid-template-columns:1fr 1fr;overflow:visible}.cards .card:first-child{grid-column:1/-1}.card .v{font-size:22px}}
+.saveflag{font-size:12px;color:var(--sub)}
+.pm-wrap{position:relative;display:block}
+.pm-wrap input{padding-right:44px}
+.pm{position:absolute;top:50%;right:7px;transform:translateY(-50%);width:30px;height:26px;padding:0;border:1px solid var(--line);border-radius:5px;background:var(--panel);color:var(--sub);font:inherit;font-size:15px;font-weight:500;line-height:1;cursor:pointer;touch-action:manipulation}
+.pm::after{content:"";position:absolute;inset:-9px -7px}
+.pm:active{background:var(--chip)}
+.pm.neg{color:var(--down);border-color:var(--down)}
+.vs-head{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px 16px;margin-bottom:12px}
+.vs-head h2{margin:0}
+.vs-today{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:1px;background:var(--line);border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.vs-cell{background:var(--panel);padding:10px 12px;min-width:0}
+.vs-cell .k{font-size:13px;color:var(--sub)}
+.vs-cell .v{font-size:26px;font-weight:600;line-height:1.2}
+.vs-cell .r{font-size:13px;font-weight:600;margin-top:2px}
+.vs-date{font-size:13px;color:var(--sub);margin:0 0 8px}
+.vs-sum{margin:14px 0 0;width:100%}
+.vs-sum td{font-size:14px}
+.vs-sum td:first-child{font-weight:500}
+.vs-sum b{font-weight:600}
+.badge{display:inline-block;font-size:12px;font-weight:600;padding:0 6px;border-radius:4px;margin-left:4px;border:1px solid currentColor}
+td.gap{color:var(--est);font-size:12px}
+@media (max-width:760px){.vs-today{grid-template-columns:1fr 1fr}.vs-cell .v{font-size:21px}.vs-cell{padding:9px 10px}.m-hide{display:none}}
+.modal{position:fixed;inset:0;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;padding:16px;z-index:50}
+.modal .box{background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:14px;padding:18px;max-width:360px;width:100%;box-shadow:0 10px 30px rgba(0,0,0,.25)}
+.modal p{margin:0 0 16px;font-size:16px;line-height:1.5}
+.modal .btns{justify-content:flex-end}
+.modal .btn{padding:9px 16px;font-size:15px}
+.btn.dangerfill{background:var(--up);border-color:var(--up);color:#fff}
+@media (prefers-reduced-motion: reduce){*{transition:none!important}}
+
+/* ===== 介面風格層 ===== */
+body{font-family:var(--f-body);font-size:15px;letter-spacing:0}
+.num{font-family:var(--f-display);font-variant-numeric:tabular-nums;font-feature-settings:'tnum' 1,'cv11' 1}
+.wrap{padding-block:24px 56px}
+header.top{align-items:center;margin-bottom:20px}
+.title h1{font-family:var(--f-display);font-size:22px;font-weight:500;color:var(--ink);letter-spacing:-.3px}
+nav.tabs{background:none;padding:0;gap:6px}
+nav.tabs button{border:1px solid var(--line);border-radius:999px;padding:6px 16px;color:var(--ink);font-size:14px}
+nav.tabs button[aria-selected="true"]{background:var(--btn);color:var(--on-btn);border-color:var(--btn);box-shadow:none}
+/* 主視覺帶 */
+.hero{background:var(--band);color:var(--on-band);border-radius:22px;padding:26px 24px 22px;margin-bottom:16px;align-items:flex-end;gap:16px 24px}
+.hero-k{font-family:var(--f-mono);font-size:12.5px;letter-spacing:.04em;color:var(--band-sub);margin-bottom:10px}
+.hero .big{font-family:var(--f-display);font-size:60px;font-weight:500;letter-spacing:-1.2px;line-height:1}
+.hero .big small{color:var(--band-sub);font-size:20px;font-weight:400;margin-left:6px;letter-spacing:0}
+.hero .delta{display:block;margin:10px 0 0;font-size:16px;font-weight:500}
+.hero .delta.up{color:var(--band-up)} .hero .delta.down{color:var(--band-down)} .hero .delta.flat{color:var(--band-sub)}
+.hero .incl{color:var(--band-sub)}
+.hero .incl button{border-color:var(--band-line);color:var(--band-sub)}
+.hero .incl button[aria-pressed="true"]{color:var(--on-band);border-color:var(--on-band)}
+.hero .incl button[aria-pressed="true"]::before{background:var(--on-band);border-color:var(--on-band)}
+.stat .v{white-space:nowrap;font-size:24px}
+/* 膠囊勾選 */
+.incl button{border-radius:999px;padding:4px 12px 4px 10px}
+.incl button[aria-pressed="true"]{border-color:var(--ink)}
+/* 分項卡片：石色底、圓點標色 */
+.cards{gap:10px}
+.card{background:var(--chip);border:1px solid transparent;border-left:1px solid transparent;border-radius:8px;padding:14px 16px}
+.card[aria-pressed="true"]{outline:none;border-color:var(--ink);background:var(--panel)}
+.card .n{font-family:var(--f-mono);font-size:12.5px;letter-spacing:.02em;align-items:center}
+.card .n>span:first-child::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--c);margin-right:7px;vertical-align:1px}
+.card .n em{border-radius:999px;padding:0 7px;font-size:11px}
+.card .v{font-family:var(--f-display);font-size:26px;font-weight:400;letter-spacing:-.4px;margin-top:6px}
+.card .d{font-weight:500}
+/* 區塊：平面、髮絲線 */
+section.panel{border:1px solid var(--line);border-radius:8px;padding:20px;box-shadow:none}
+h2,.viewtitle{font-size:19px;font-weight:500;letter-spacing:-.2px}
+.stats{border-radius:8px}
+.stat{padding:14px 16px}
+.stat .k,.vs-cell .k{font-family:var(--f-mono);font-size:12px;letter-spacing:.02em}
+.stat .v{font-family:var(--f-display);font-weight:400;font-size:28px;letter-spacing:-.4px}
+.vs-today{border-radius:8px}
+.vs-cell .v{font-family:var(--f-display);font-weight:400;letter-spacing:-.4px}
+.vs-date{font-family:var(--f-mono);font-size:12.5px}
+th{font-family:var(--f-mono);font-size:12px;font-weight:400;letter-spacing:.02em}
+td.num,td .num{font-family:var(--f-display)}
+.seg button,.chips button{border-radius:999px;padding:4px 12px;color:var(--ink)}
+.seg button[aria-pressed="true"]{background:var(--btn);color:var(--on-btn);border-color:var(--btn)}
+/* 按鈕與輸入框 */
+.btn{border-radius:999px;padding:9px 20px;background:transparent;border:1px solid var(--line);font-weight:500;font-size:14px}
+.btn.primary{background:var(--btn);border-color:var(--btn);color:var(--on-btn)}
+:root[data-theme="dark"] .btn.primary{color:var(--on-btn)}
+@media (prefers-color-scheme: dark){ :root:not([data-theme="light"]) .btn.primary{color:var(--on-btn)}}
+.btn.danger{color:var(--up)}
+label{font-size:13px}
+input,textarea,select{background:var(--panel);border:1px solid var(--line);border-radius:4px;padding:10px 12px}
+label{min-width:0}
+input[type="date"]{-webkit-appearance:none;appearance:none;display:block;min-width:0;max-width:100%;width:100%;min-height:44px;text-align:left}
+input[type="date"]::-webkit-date-and-time-value{text-align:left;margin:0}
+input:focus,textarea:focus,select:focus{outline:none;border-color:var(--form-focus);box-shadow:0 0 0 1px var(--form-focus)}
+.pm{border-radius:4px}
+.warn{background:var(--chip);border-radius:8px;padding:12px 14px}
+.toast{background:var(--btn);color:var(--on-btn);border-radius:999px;padding:9px 18px}
+.modal .box{border-radius:16px;box-shadow:none}
+.reclist .sum b{font-family:var(--f-display);font-weight:500}
+.reclist .dt{font-family:var(--f-display);font-weight:500}
+@media (max-width:760px){
+  .hero{padding:22px 18px 18px;border-radius:16px}
+  .hero .big{font-size:46px;letter-spacing:-1px}
+  .card .v{font-size:22px}
+  .title h1{font-size:19px}
+}
+
+.stat .v,.card .v,.vs-cell .v{white-space:nowrap;overflow:hidden;font-variant-numeric:normal;font-feature-settings:normal}
+.hero .num{white-space:nowrap;overflow:hidden;font-variant-numeric:normal;font-feature-settings:normal}
+.stat .v .u{font-size:.5em;color:var(--sub);margin-left:4px;font-weight:400}
+.stat .v{font-size:28px}
+@media (max-width:760px){.stat .v{font-size:26px}}
+.two{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+.two>*{min-width:0}
+@media (max-width:760px){
+  .two{grid-template-columns:minmax(0,1fr)}
+  .tall{overflow-x:auto;overflow-y:visible}
+  table{font-size:13.5px}
+  th,td{padding:7px 4px}
+}
+
+/* 主視覺：深藍漸層＋勾選列整齊排成一列 */
+.hero{background:
+  radial-gradient(120% 140% at 100% 0%, rgba(120,150,230,.38) 0%, rgba(120,150,230,0) 55%),
+  linear-gradient(135deg,#16213c 0%,#1f3158 52%,#2c4a82 100%);
+  justify-content:space-between}
+.hero .incl{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;flex:1 1 300px;max-width:440px}
+.hero .incl>span{grid-column:1/-1;font-family:var(--f-mono);font-size:12px;letter-spacing:.04em}
+.hero .incl button{justify-content:center;padding:6px 4px;white-space:nowrap;min-width:0;background:rgba(255,255,255,.04)}
+.hero .incl button[aria-pressed="true"]{background:rgba(255,255,255,.14)}
+@media (max-width:760px){.hero .incl{flex-basis:100%;max-width:none}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <div class="title">
+      <h1 id="asof">投資總資產紀錄</h1>
+    </div>
+    <nav class="tabs" role="tablist">
+      <button role="tab" aria-selected="true" data-tab="overview">總覽</button>
+      <button role="tab" aria-selected="false" data-tab="records">每日紀錄</button>
+      <button role="tab" aria-selected="false" data-tab="import">匯入流水帳</button>
+    </nav>
+  </header>
+
+  <div class="warn" id="localNotice" hidden>
+    <span id="localNoticeText"></span>
+    <div class="btns" style="margin-top:8px"><button class="btn" id="localUpload">上傳到我的帳號</button><button class="btn danger" id="localDiscard">從這台裝置刪除</button></div>
+  </div>
+  <div id="tab-overview">
+    <div class="hero">
+      <div>
+        <div class="hero-k">合計資產</div>
+        <div class="num"><span class="big" id="heroVal">—</span><span class="delta" id="heroDelta"></span></div>
+      </div>
+      <div class="incl" id="inclChips"></div>
+    </div>
+    <div class="cards" id="cards"></div>
+    <section class="panel" id="vsPanel">
+      <div class="vs-head">
+        <h2>和大盤、台積電比</h2>
+        <div class="incl" id="cmpChips"></div>
+      </div>
+      <div id="vsBody"></div>
+    </section>
+    <section class="panel">
+      <div class="chartbar">
+        <div class="viewtitle" id="viewTitle"></div>
+        <div class="seg" id="rangeSeg">
+          <button data-range="30" aria-pressed="false">1 個月</button>
+          <button data-range="90" aria-pressed="false">3 個月</button>
+          <button data-range="0" aria-pressed="true">全部</button>
+        </div>
+      </div>
+      <div class="chartbox"><canvas id="chart" aria-label="走勢圖"></canvas></div>
+      <div class="empty" id="chartEmpty" hidden>還沒有紀錄。到「匯入流水帳」貼上舊紀錄，或在「每日紀錄」新增一筆。</div>
+    </section>
+    <div class="stats" id="stats"></div>
+    <div class="two">
+      <section class="panel"><h2 id="dailyH">每日漲跌</h2><div class="scroll tall"><table id="dailyTbl"></table></div><button class="btn more mobile-only" id="dailyMore" hidden></button></section>
+      <section class="panel"><h2 id="weeklyH">每週漲跌</h2><div class="scroll tall"><table id="weeklyTbl"></table></div><button class="btn more mobile-only" id="weeklyMore" hidden></button></section>
+    </div>
+    <section class="panel">
+      <h2>計算設定</h2>
+      <div class="settings">
+        <label>美元匯率（台幣）<input type="number" step="any" id="rate" class="num"></label>
+        <label>沒記到的日子
+          <select id="fill"><option value="carry">沿用上一筆數字</option><option value="zero">當作 0</option></select>
+        </label>
+        <label>金額單位
+          <select id="unit"><option value="">自動判斷</option><option value="wan">萬</option><option value="yuan">元</option></select>
+        </label>
+        <span class="hint" id="unitNote" style="align-self:center"></span>
+      </div>
+      <p class="hint">「沿用」只影響合計：期貨、美股、借出沒記到的日子，合計時沿用上一筆，圖上以虛線、表格裡以灰色斜體標示。單獨看某一項時，只顯示真正有記的日子；卡片上的小日期是該項最後一次記錄的日子。美股單獨看時以美元顯示，算進合計時依匯率換成台幣。</p>
+    </section>
+  </div>
+
+  <div id="tab-records" hidden>
+    <div class="two">
+      <section class="panel">
+        <h2 id="formTitle">新增一筆</h2>
+        <form class="entry" id="entryForm">
+          <label class="full">日期<input type="date" id="fDate" required></label>
+          <label><span class="lbl">股票（<span class="uLbl">萬</span>）</span><input type="number" step="any" id="fStock" class="num" inputmode="decimal"></label>
+          <label><span class="lbl">期貨（<span class="uLbl">萬</span>）</span><input type="number" step="any" id="fFut" class="num" inputmode="decimal"></label>
+          <label>美股（美元）<input type="number" step="any" id="fUs" class="num" inputmode="decimal"></label>
+          <label><span class="lbl">借出到生活帳戶（<span class="uLbl">萬</span>）</span><input type="number" step="any" id="fLent" class="num" inputmode="decimal"></label>
+          <label><span class="lbl">大盤漲跌（%）</span><span class="pm-wrap"><input type="text" id="fTwse" class="num pct" inputmode="decimal" autocomplete="off" placeholder="例如 1.2"><button type="button" class="pm" data-for="fTwse" aria-label="切換正負號">±</button></span></label>
+          <label><span class="lbl">上櫃漲跌（%）</span><span class="pm-wrap"><input type="text" id="fTpex" class="num pct" inputmode="decimal" autocomplete="off" placeholder="例如 0.3"><button type="button" class="pm" data-for="fTpex" aria-label="切換正負號">±</button></span></label>
+          <label class="full"><span class="lbl">台積電漲跌（%）</span><span class="pm-wrap"><input type="text" id="fTsmc" class="num pct" inputmode="decimal" autocomplete="off" placeholder="例如 2.1"><button type="button" class="pm" data-for="fTsmc" aria-label="切換正負號">±</button></span></label>
+          <label class="full">備註<input type="text" id="fNote"></label>
+          <div class="btns full">
+            <button type="submit" class="btn primary" id="saveBtn">儲存</button>
+            <button type="button" class="btn" id="clearBtn">清空</button>
+            <button type="button" class="btn danger" id="delBtn" hidden>刪除這天</button>
+          </div>
+        </form>
+        <p class="hint">選到已經有紀錄的日期會自動帶出原本的數字。四項資產至少填一項；大盤、上櫃、台積電填當天的漲跌百分比，跌就加負號。</p>
+      </section>
+      <section class="panel">
+        <h2>匯出與備份</h2>
+        <div class="btns">
+          <button class="btn" id="expCsv">下載 CSV</button>
+          <button class="btn" id="expTxt">下載成流水帳文字</button>
+        </div>
+        <p class="hint" id="saveState"></p>
+        <div class="btns" style="margin-top:14px"><button class="btn danger" id="wipeBtn">清除所有紀錄</button></div>
+        <p class="hint">會刪除這台裝置上的全部紀錄，無法復原。需要的話請先下載備份。</p>
+      </section>
+    </div>
+    <section class="panel">
+      <h2>全部紀錄 <span class="saveflag" id="countFlag"></span></h2>
+      <p class="hint" style="margin-top:-6px">點一筆就能載入上方表單修改。</p>
+      <div class="scroll tall desk-only"><table id="allTbl"></table></div>
+      <div class="mobile-only"><ul class="reclist" id="allList"></ul><button class="btn more" id="allMore" hidden></button></div>
+    </section>
+  </div>
+
+  <div id="tab-import" hidden>
+    <section class="panel">
+      <h2>貼上或選擇流水帳檔案</h2>
+      <textarea id="importText" placeholder="20261006&#10;779.5（期貨5.5）"></textarea>
+      <div class="btns" style="margin-top:10px">
+        <label class="btn" style="flex-direction:row;color:var(--ink);font-size:15px">選擇 .txt 檔<input type="file" id="importFile" accept=".txt,text/plain" hidden></label>
+        <button class="btn" id="previewBtn">解析預覽</button>
+      </div>
+      <p class="hint">支援的寫法：「股票960萬 期貨17.6萬 美股3308美」、「950萬 17萬 2848美」、「752.5萬+2.4萬期」、「751.2+3.2（借1.5）」、「（“）」代表借出同上、「779.5（期貨5.5）」，大盤可以寫「大盤+1.2%」「上櫃-0.3%」「台積電+2.1%」。日期打錯或「忘記算」會列在提醒裡。</p>
+    </section>
+    <section class="panel" id="previewPanel" hidden>
+      <h2 id="previewTitle"></h2>
+      <div id="previewWarn"></div>
+      <div class="scroll tall"><table id="previewTbl"></table></div>
+      <div class="btns" style="margin-top:12px">
+        <button class="btn primary" id="importMerge">匯入（只更新檔案裡有寫的欄位）</button>
+        <button class="btn" id="importReplace">清空後全部匯入</button>
+      </div>
+    </section>
+  </div>
+</div>
+<div class="toast" id="toast" role="status"></div>
+<div class="modal" id="modal" hidden role="dialog" aria-modal="true" aria-labelledby="modalMsg">
+  <div class="box"><p id="modalMsg"></p><div class="btns"><button class="btn" id="modalNo">取消</button><button class="btn dangerfill" id="modalYes">確定</button></div></div>
+</div>
+<script>
+function parseLedger(text){
+  const lines = text.replace(/\r/g,'').split('\n');
+  const blocks = []; let cur = null;
+  for (const raw of lines){
+    const line = raw.trim();
+    const m = line.match(/^(\d{8,9})(.*)$/);
+    if (m){ cur = {rawDate:m[1], body:[m[2]], src:[raw]}; blocks.push(cur); }
+    else if (cur){ cur.body.push(line); cur.src.push(raw); }
+  }
+  const out = [], warnings = [];
+  let prevYear = null, prevLent = null, prevDate = null;
+  for (const b of blocks){
+    let d = b.rawDate, fixed = null;
+    if (d.length === 9){ d = d.slice(0,6) + d.slice(7); fixed = `日期 ${b.rawDate} 位數多一位，判讀為 ${d}`; }
+    let y = +d.slice(0,4), mo = +d.slice(4,6), da = +d.slice(6,8);
+    if (prevYear && Math.abs(y - prevYear) > 1){ fixed = `日期 ${b.rawDate} 年份疑似打錯，改為 ${prevYear}`; y = prevYear; }
+    const iso = `${y}-${String(mo).padStart(2,'0')}-${String(da).padStart(2,'0')}`;
+    if (fixed) warnings.push({date:iso, msg:fixed});
+    let t = b.body.join(' ').trim();
+    if (!t){ warnings.push({date:iso, msg:'沒有數字，略過'}); continue; }
+    if (/忘記|沒算|未算/.test(t)){ warnings.push({date:iso, msg:`「${t}」，略過`}); continue; }
+    const e = {date:iso, stock:null, fut:null, us:null, lent:null, twse:null, tpex:null, tsmc:null, note:''};
+    t = t.replace(/(\d),(?=\d{3}(?!\d))/g,'$1').replace(/[“”"＂〃]/g,'"').replace(/(\d)\s+\.\s*(\d)/g,'$1.$2').replace(/^[-_－—\s]+/,'');
+    // lending
+    t = t.replace(/[（(]\s*(?:借出|出借|借)\s*([\d.]+)\s*[萬元]?\s*"?\s*[）)]/g,(_,n)=>{ e.lent=+n; return ' '; });
+    t = t.replace(/[（(]\s*"\s*[）)]/g,()=>{ e.lent = prevLent; if(prevLent==null) warnings.push({date:iso,msg:'「同上」找不到前一筆借出'}); return ' '; });
+    // labeled
+    t = t.replace(/[（(]?\s*期貨\s*([\d.]+)\s*[萬元]?\s*[）)]?/g,(_,n)=>{ e.fut=+n; return ' '; });
+    t = t.replace(/([\d.]+)\s*[萬元]?\s*期(?!貨)/g,(_,n)=>{ e.fut=+n; return ' '; });
+    const pctNum = x => +x.replace(/[－−]/g,'-').replace(/\s/g,'');
+    t = t.replace(/(?:台積電|台積|2330)\s*([+\-－−]?\s*\d+(?:\.\d+)?)\s*[%％]?/g,(_,n)=>{ e.tsmc=pctNum(n); return ' '; });
+    t = t.replace(/(?:大盤|加權|台股)\s*([+\-－−]?\s*\d+(?:\.\d+)?)\s*[%％]?/g,(_,n)=>{ e.twse=pctNum(n); return ' '; });
+    t = t.replace(/(?:上櫃|櫃買|OTC|otc)\s*([+\-－−]?\s*\d+(?:\.\d+)?)\s*[%％]?/g,(_,n)=>{ e.tpex=pctNum(n); return ' '; });
+    t = t.replace(/股票\s*([\d.]+)\s*[萬元]?/g,(_,n)=>{ e.stock=+n; return ' '; });
+    t = t.replace(/美股\s*([\d.]+)\s*美?/g,(_,n)=>{ e.us=+n; return ' '; });
+    t = t.replace(/([\d.]+)\s*美/g,(_,n)=>{ e.us=+n; return ' '; });
+    const nums = (t.match(/\d+(?:\.\d+)?/g)||[]).map(Number);
+    const slots = ['stock','fut','us'];
+    for (const n of nums){
+      const k = slots.find(s => e[s]==null);
+      if (k) e[k]=n; else warnings.push({date:iso,msg:`多出的數字 ${n} 無法判讀`});
+    }
+    const left = t.replace(/\d+(?:\.\d+)?/g,'').replace(/[萬元+\s,，、_\-－%％]/g,'');
+    if (left) warnings.push({date:iso, msg:`未辨識的文字「${left}」`});
+    if (e.stock==null && e.fut==null && e.us==null && e.lent==null && e.twse==null && e.tpex==null && e.tsmc==null){ warnings.push({date:iso,msg:'找不到任何金額，略過'}); continue; }
+    if (e.lent!=null) prevLent = e.lent;
+    prevYear = y;
+    out.push(e);
+  }
+  out.sort((a,b)=>a.date<b.date?-1:1);
+  return {entries:out, warnings};
+}
+const $ = s => document.querySelector(s);
+const state = { entries: [], settings: { rate: 31, fill: 'carry', unit: '', include: { stock: true, fut: true, us: true, lent: false }, cmp: { stock: true, fut: false, us: false, lent: false } }, range: 0, view: 'sum' };
+let db = null, docRef = null, downloads = null, chart = null, pending = null;
+const mq = matchMedia('(max-width:760px)');
+const STEP = { daily: 10, weekly: 8, all: 20, vs: 10 };
+const lim = { daily: STEP.daily, weekly: STEP.weekly, all: STEP.all, vs: STEP.vs };
+const limOf = (k, n) => mq.matches ? Math.min(n, lim[k]) : n;
+function moreBtn(id, k, shown, total) { const b = $(id); if (!b) return; b.hidden = !mq.matches || shown >= total; b.textContent = `再顯示 ${Math.min(STEP[k], total - shown)} 筆（還有 ${total - shown} 筆）`; }
+const LS = 'asset-ledger-v1';
+
+// 金額單位：settings.unit 為 'wan'（萬）或 'yuan'（元）；沒設定時依資料大小自動判斷
+function unitMode() {
+  const u = state.settings.unit; if (u === 'wan' || u === 'yuan') return u;
+  const vals = state.entries.flatMap(e => [e.stock, e.fut, e.lent]).filter(v => v != null);
+  return vals.length && Math.max(...vals) >= 100000 ? 'yuan' : 'wan';
+}
+const U = () => unitMode() === 'yuan' ? '元' : '萬';
+const MD = () => unitMode() === 'yuan' ? 0 : 1;
+const fmt = (n, d = MD()) => n == null || isNaN(n) ? '—' : n.toLocaleString('zh-TW', { minimumFractionDigits: d, maximumFractionDigits: d }).replace(/^-/, '\u2212');
+const sign = n => n > 0 ? '+' : '';
+const cls = n => n > 0 ? 'up' : n < 0 ? 'down' : 'flat';
+const md = d => `${+d.slice(5, 7)}/${+d.slice(8, 10)}`;
+const css = v => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+function ask(msg, yes = '確定') {
+  return new Promise(res => {
+    const m = $('#modal'); $('#modalMsg').textContent = msg; $('#modalYes').textContent = yes; m.hidden = false; $('#modalNo').focus();
+    const done = v => { m.hidden = true; $('#modalYes').onclick = $('#modalNo').onclick = m.onclick = null; document.removeEventListener('keydown', key); res(v); };
+    const key = ev => { if (ev.key === 'Escape') done(false); };
+    $('#modalYes').onclick = () => done(true); $('#modalNo').onclick = () => done(false);
+    m.onclick = ev => { if (ev.target === m) done(false); }; document.addEventListener('keydown', key);
+  });
+}
+function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('show'), 2200); }
+
+/* ---------- 計算 ---------- */
+const ITEMS = [
+  { k: 'stock', name: '股票', c: '--stock' },
+  { k: 'fut', name: '期貨', c: '--fut' },
+  { k: 'us', name: '美股', c: '--us' },
+  { k: 'lent', name: '借出', c: '--lent' },
+];
+const itemName = k => k === 'sum' ? '合計' : ITEMS.find(i => i.k === k).name;
+const unitOf = k => k === 'us' ? '美元' : U();
+const decOf = k => k === 'us' ? 0 : MD();
+const hasAsset = e => e.stock != null || e.fut != null || e.us != null || e.lent != null;
+function computed() {
+  const { rate, fill } = state.settings;
+  const last = {};
+  return state.entries.filter(hasAsset).map(e => {
+    const r = { date: e.date, note: e.note || '', raw: e };
+    for (const { k } of ITEMS) {
+      if (e[k] != null) { last[k] = e[k]; r[k] = e[k]; r[k + 'Est'] = false; }
+      else if (k !== 'stock' && fill === 'carry' && last[k] != null) { r[k] = last[k]; r[k + 'Est'] = true; }
+      else { r[k] = null; r[k + 'Est'] = false; }
+    }
+    r.usW = r.us != null ? r.us * rate / (unitMode() === 'yuan' ? 1 : 10000) : null;
+    return r;
+  });
+}
+function sumOf(r) {
+  const inc = state.settings.include; let t = 0, any = false, est = false;
+  for (const { k } of ITEMS) if (inc[k]) { const v = k === 'us' ? r.usW : r[k]; if (v != null) { t += v; any = true; if (r[k + 'Est']) est = true; } }
+  return any ? { v: t, est } : null;
+}
+// 取得某個檢視的序列：[{date, v, est}]
+function seriesOf(rows, view) {
+  const out = [];
+  for (const r of rows) {
+    if (view === 'sum') { const x = sumOf(r); if (x) out.push({ date: r.date, v: x.v, est: x.est }); }
+    else if (r.raw[view] != null) out.push({ date: r.date, v: r.raw[view], est: false });
+  }
+  return out;
+}
+function inRange(ser) {
+  if (!state.range || !ser.length) return ser;
+  const last = new Date(ser[ser.length - 1].date); last.setDate(last.getDate() - state.range);
+  const cut = last.toISOString().slice(0, 10);
+  return ser.filter(r => r.date >= cut);
+}
+function weekKey(d) { const x = new Date(d + 'T00:00:00'); const day = (x.getDay() + 6) % 7; x.setDate(x.getDate() - day); return x.toISOString().slice(0, 10); }
+const pct = (d, base) => base ? `${sign(d)}${fmt(d / Math.abs(base) * 100, 2)}%` : '—';
+
+/* ---------- 和大盤比 ---------- */
+function cmpOf(r) {
+  const inc = state.settings.cmp; let t = 0, any = false;
+  for (const { k } of ITEMS) if (inc[k]) { const v = k === 'us' ? r.usW : r[k]; if (v != null) { t += v; any = true; } }
+  return any ? t : null;
+}
+// 兩個日期之間（不含前一天、含當天）有幾個平日
+function weekdaysBetween(a, b) {
+  const d = new Date(a + 'T00:00:00'), e = new Date(b + 'T00:00:00'); let n = 0;
+  while (d < e) { d.setDate(d.getDate() + 1); const w = d.getDay(); if (w !== 0 && w !== 6) n++; }
+  return n;
+}
+const BENCH = [{ k: 'twse', name: '大盤' }, { k: 'tpex', name: '上櫃' }, { k: 'tsmc', name: '台積電' }];
+const hasBench = e => BENCH.some(b => e[b.k] != null);
+function vsRows(all) {
+  const out = [];
+  // 有大盤、上櫃或台積電資料的日子就是交易日，用來判斷兩筆紀錄之間隔了幾個交易日
+  const tdays = state.entries.filter(hasBench).map(e => e.date);
+  const span = (a, b) => { const n = tdays.filter(d => d > a && d <= b).length; return n || weekdaysBetween(a, b); };
+  for (let i = 1; i < all.length; i++) {
+    const r = all[i], p = all[i - 1], raw = r.raw;
+    if (!hasBench(raw)) continue;
+    const a = cmpOf(r), b = cmpOf(p);
+    const row = { date: r.date, asset: a != null && b ? (a - b) / Math.abs(b) * 100 : null, span: span(p.date, r.date) };
+    for (const x of BENCH) row[x.k] = raw[x.k] ?? null;
+    out.push(row);
+  }
+  return out;
+}
+const pp = (n, d = 2) => n == null ? '—' : `${n > 0 ? '+' : ''}${fmt(n, d)}%`;
+function verdict(diff) {
+  if (diff == null) return '';
+  const x = Math.round(diff * 100) / 100;
+  if (x === 0) return '<span class="flat">打平</span>';
+  return `<span class="${cls(x)}">${x > 0 ? '贏' : '輸'} ${pp(x)}</span>`;
+}
+function renderVs(all) {
+  const inc = state.settings.cmp;
+  $('#cmpChips').innerHTML = '<span>拿來比的資產</span>' + ITEMS.map(i => `<button data-k="${i.k}" aria-pressed="${!!inc[i.k]}" style="--c:var(${i.c})">${i.name}</button>`).join('');
+  const rows = vsRows(all);
+  if (!ITEMS.some(i => inc[i.k])) { $('#vsBody').innerHTML = '<p class="hint">請至少勾選一項資產來比較。</p>'; return; }
+  if (!rows.length) { $('#vsBody').innerHTML = '<p class="hint">還沒有比較資料。到「每日紀錄」填上當天的大盤、上櫃或台積電漲跌幅，這裡就會算出你的資產比它們多賺還是少賺多少。</p>'; return; }
+  const l = rows[rows.length - 1];
+  const multi = l.span > 1 ? `<span class="badge flat">跨 ${l.span} 個交易日</span>` : '';
+  const vd = (a, b) => a == null || b == null ? '' : l.span > 1 ? '<span class="flat" style="font-weight:500">跨日不比</span>' : verdict(a - b);
+  let h = `<p class="vs-date">${l.date.replace(/-/g, '/')} 的漲跌${multi}</p><div class="vs-today">
+    <div class="vs-cell"><div class="k">我的資產</div><div class="v num ${cls(l.asset)}">${pp(l.asset)}</div><div class="r">&nbsp;</div></div>`;
+  for (const b of BENCH) h += `<div class="vs-cell"><div class="k">${b.name}</div><div class="v num ${cls(l[b.k])}">${pp(l[b.k])}</div><div class="r num">${vd(l.asset, l[b.k])}</div></div>`;
+  h += '</div>';
+  // 區間統計（只算單日、資料齊全的日子）
+  const range = state.range ? rows.filter(r => r.date >= inRange(rows.map(x => ({ date: x.date })))[0]?.date) : rows;
+  const stat = b => {
+    let w = 0, lo = 0, ca = 1, ci = 1, n = 0;
+    for (const r of range) { if (r.span > 1 || r.asset == null || r[b.k] == null) continue; n++; const d = Math.round((r.asset - r[b.k]) * 100) / 100; if (d > 0) w++; else if (d < 0) lo++; ca *= 1 + r.asset / 100; ci *= 1 + r[b.k] / 100; }
+    return n ? `<tr><td>${b.name}</td><td class="num"><b class="up">${w}</b> 勝 <b class="down">${lo}</b> 敗</td><td class="num ${cls(ca - 1)}">${pp((ca - 1) * 100)}</td><td class="num ${cls(ci - 1)}">${pp((ci - 1) * 100)}</td></tr>` : '';
+  };
+  const sums = BENCH.map(stat).filter(Boolean).join('');
+  if (sums) h += `<table class="vs-sum"><thead><tr><th>區間累計</th><th>勝負</th><th>我的資產</th><th>對方</th></tr></thead><tbody>${sums}</tbody></table><p class="hint" style="margin:6px 0 14px">依上方圖表選的區間計算；和前一筆隔了好幾個交易日的日子不列入勝負。</p>`;
+  // 明細：手機只顯示差距欄
+  const n = limOf('vs', rows.length);
+  h += '<div class="scroll tall"><table><thead><tr><th>日期</th><th>我的資產</th>' + BENCH.map(b => `<th class="m-hide">${b.name}</th><th>比${b.name}</th>`).join('') + '</tr></thead><tbody>';
+  for (let i = rows.length - 1; i >= rows.length - n; i--) { const r = rows[i];
+    h += `<tr><td class="num">${r.date.slice(5).replace('-', '/')}${r.span > 1 ? ' <span class="gap">跨日</span>' : ''}</td><td class="num ${cls(r.asset)}">${pp(r.asset)}</td>`;
+    for (const b of BENCH) { const d = r.asset != null && r[b.k] != null ? r.asset - r[b.k] : null;
+      h += `<td class="num m-hide ${cls(r[b.k])}">${pp(r[b.k])}</td><td class="num ${r.span > 1 ? 'est' : cls(d)}">${d == null ? '—' : pp(d)}</td>`; }
+    h += '</tr>'; }
+  h += '</tbody></table></div><button class="btn more mobile-only" id="vsMore" hidden></button>';
+  $('#vsBody').innerHTML = h; moreBtn('#vsMore', 'vs', n, rows.length);
+}
+
+/* ---------- 畫面 ---------- */
+// 數字太長時自動縮小字級，避免超出框外
+function fitText() {
+  document.querySelectorAll('.stat .v, .card .v, .vs-cell .v, #heroVal').forEach(el => {
+    el.style.fontSize = '';
+    const box = el.id === 'heroVal' ? el.parentElement : el;
+    const avail = box.clientWidth; if (!avail) return;
+    let fs = parseFloat(getComputedStyle(el).fontSize), n = 0;
+    while (box.scrollWidth > avail + 1 && fs > 14 && n < 40) { fs -= 1; el.style.fontSize = fs + 'px'; n++; }
+  });
+}
+addEventListener('resize', () => { clearTimeout(fitText._t); fitText._t = setTimeout(fitText, 120); });
+document.fonts && document.fonts.ready.then(() => fitText());
+function render() {
+  document.querySelectorAll('.uLbl').forEach(x => x.textContent = U());
+  $('#unitNote').textContent = state.settings.unit ? '' : `目前自動判斷為「${U()}」`;
+  const all = computed(), has = all.length > 0;
+  $('#chartEmpty').hidden = has; $('#chart').parentElement.hidden = !has;
+  const sumSer = seriesOf(all, 'sum');
+  // 合計
+  const inc = state.settings.include, incNames = ITEMS.filter(i => inc[i.k]).map(i => i.name);
+  if (sumSer.length) {
+    const l = sumSer[sumSer.length - 1], p = sumSer[sumSer.length - 2];
+    $('#asof').textContent = `投資總資產紀錄（${l.date.replace(/-/g, '/')}）`;
+    $('#heroVal').innerHTML = `${fmt(l.v)}<small>${U()}</small>`;
+    if (p) { const d = l.v - p.v; $('#heroDelta').className = 'delta ' + cls(d); $('#heroDelta').textContent = `${sign(d)}${fmt(d)} ${U()}（${pct(d, p.v)}）`; } else $('#heroDelta').textContent = '';
+  } else { $('#heroVal').textContent = '—'; $('#heroDelta').textContent = incNames.length ? '' : '請至少勾選一項'; $('#heroDelta').className = 'delta flat'; }
+  renderIncl(); renderCards(all, sumSer); renderVs(all);
+  const ser = state.view === 'sum' ? sumSer : seriesOf(all, state.view);
+  const unit = unitOf(state.view), dec = decOf(state.view);
+  $('#viewTitle').textContent = state.view === 'sum' ? `合計走勢（${incNames.join('＋') || '未選擇'}）` : `${itemName(state.view)}走勢（${unit}）`;
+  $('#weeklyH').textContent = `${itemName(state.view)} 每週漲跌`;
+  $('#dailyH').textContent = `${itemName(state.view)} 每日漲跌`;
+  const rows = inRange(ser);
+  renderChart(rows, unit, dec); renderStats(rows, unit, dec); renderDaily(ser, unit, dec); renderWeekly(ser, unit, dec); renderAll(all);
+  requestAnimationFrame(fitText);
+  $('#countFlag').textContent = has ? `共 ${all.length} 筆` : '';
+}
+function renderIncl() {
+  const inc = state.settings.include;
+  $('#inclChips').innerHTML = '<span>合計包含</span>' + ITEMS.map(i => `<button data-k="${i.k}" aria-pressed="${!!inc[i.k]}" style="--c:var(${i.c})">${i.name}</button>`).join('');
+}
+function renderCards(all, sumSer) {
+  const card = (k, name, c, ser, unit, dec, tag, latest) => {
+    const l = ser[ser.length - 1], p = ser[ser.length - 2];
+    let d = '';
+    if (l && p) { const x = l.v - p.v; d = `<div class="d num ${cls(x)}">${sign(x)}${fmt(x, dec)}${unit === '美元' ? ' 美元' : ''}</div>`; }
+    else d = '<div class="d flat">—</div>';
+    return `<button class="card${tag ? '' : ' off'}" data-view="${k}" aria-pressed="${state.view === k}" style="--c:var(${c})">
+      <div class="n"><span>${name}${l && l.date !== latest ? `<small style="margin-left:4px">${md(l.date)}</small>` : ''}</span>${tag || ''}</div>
+      <div class="v num">${l ? fmt(l.v, dec) : '—'}<small style="font-size:13px;color:var(--sub);margin-left:3px">${l ? unit : ''}</small></div>${d}</button>`;
+  };
+  const inc = state.settings.include;
+  const latest = all.length ? all[all.length - 1].date : '';
+  let h = card('sum', '合計', '--total', sumSer, U(), MD(), '<em>總覽</em>', latest);
+  for (const i of ITEMS) h += card(i.k, i.name, i.c, seriesOf(all, i.k), unitOf(i.k), decOf(i.k), inc[i.k] ? '<em>計入</em>' : '', latest);
+  $('#cards').innerHTML = h;
+}
+function renderChart(rows, unit, dec) {
+  if (!window.Chart || !rows.length) { if (chart) { chart.destroy(); chart = null; } return; }
+  const color = css(state.view === 'sum' ? '--total' : ITEMS.find(i => i.k === state.view).c);
+  const grid = css('--line'), tick = css('--sub');
+  const cfg = {
+    type: 'line',
+    data: { labels: rows.map(r => md(r.date)), datasets: [{
+      label: itemName(state.view), data: rows.map(r => r.v), borderColor: color, backgroundColor: color + '22', fill: 'origin',
+      borderWidth: 2.5, pointRadius: rows.length > 60 ? 0 : 2.5, pointHoverRadius: 5, tension: .2,
+      segment: { borderDash: ctx => rows[ctx.p1DataIndex] && rows[ctx.p1DataIndex].est ? [5, 4] : undefined } }] },
+    options: {
+      responsive: true, maintainAspectRatio: false, animation: false, interaction: { mode: 'index', intersect: false },
+      plugins: { legend: { display: false }, tooltip: { callbacks: {
+        title: it => rows[it[0].dataIndex].date.replace(/-/g, '/'),
+        label: it => ` ${itemName(state.view)}：${fmt(it.parsed.y, dec)} ${unit}${rows[it.dataIndex].est ? '（含沿用數字）' : ''}` } } },
+      scales: {
+        x: { grid: { display: false }, ticks: { color: tick, maxRotation: 0, autoSkipPadding: 14, font: { family: 'Inter' } } },
+        y: { grace: '5%', grid: { color: grid }, ticks: { color: tick, font: { family: 'Inter' }, callback: v => `${v.toLocaleString('zh-TW')} ${unit}` } },
+      }
+    }
+  };
+  if (state.view === 'sum' || state.view === 'stock') cfg.data.datasets[0].fill = false;
+  if (chart) chart.destroy();
+  chart = new Chart($('#chart'), cfg);
+}
+function renderStats(rows, unit, dec) {
+  if (!rows.length) { $('#stats').innerHTML = ''; return; }
+  let hi = rows[0], lo = rows[0], peak = rows[0], mdd = 0, mddPeak = null, mddLow = null;
+  for (const r of rows) {
+    if (r.v > hi.v) hi = r; if (r.v < lo.v) lo = r;
+    if (r.v > peak.v) peak = r;
+    const dd = peak.v > 0 ? (r.v - peak.v) / peak.v : 0;
+    if (dd < mdd) { mdd = dd; mddPeak = peak; mddLow = r; }
+  }
+  const first = rows[0], last = rows[rows.length - 1];
+  const ret = last.v - first.v, cur = hi.v > 0 ? (last.v - hi.v) / hi.v : 0;
+  const ups = rows.slice(1).filter((r, i) => r.v > rows[i].v).length, dns = rows.slice(1).filter((r, i) => r.v < rows[i].v).length;
+  const u = `<small class="u">${unit}</small>`, D = s => s.replace(/-/g, '/');
+  const s = (k, v, d, c = '') => `<div class="stat"><div class="k">${k}</div><div class="v num ${c}">${v}</div><div class="d">${d}</div></div>`;
+  $('#stats').innerHTML =
+    s('區間變化', `${sign(ret)}${fmt(ret, dec)}${u}`, `${pct(ret, first.v)}，自 ${D(first.date)}`, cls(ret)) +
+    s('最高', `${fmt(hi.v, dec)}${u}`, D(hi.date)) +
+    s('最低', `${fmt(lo.v, dec)}${u}`, D(lo.date)) +
+    s('最大回撤', mddLow ? `${fmt(mdd * 100, 2)}%` : '0%', mddLow ? `${md(mddPeak.date)} 到 ${md(mddLow.date)}，${fmt(mddLow.v - mddPeak.v, dec)}${u}` : '區間內沒有回撤', mddLow ? 'down' : '') +
+    s('距最高點', cur === 0 ? '在最高點' : `${fmt(cur * 100, 2)}%`, cur === 0 ? '目前就是區間最高' : `還差 ${fmt(hi.v - last.v, dec)}${u}`, cur < 0 ? 'down' : '') +
+    s('上漲／下跌次數', `${ups}／${dns}`, `共 ${rows.length} 筆`);
+}
+const chg = (d, base, dec) => `<td class="num ${cls(d)}">${sign(d)}${fmt(d, dec)}</td><td class="num ${cls(d)}">${pct(d, base)}</td>`;
+function renderDaily(ser, unit, dec) {
+  if (!ser.length) { $('#dailyTbl').innerHTML = ''; return; }
+  let h = `<thead><tr><th>日期</th><th>數值（${unit}）</th><th>漲跌</th><th>幅度</th></tr></thead><tbody>`;
+  const n = limOf('daily', ser.length);
+  for (let i = ser.length - 1; i >= ser.length - n; i--) { const r = ser[i], p = ser[i - 1];
+    h += `<tr><td class="num">${r.date.slice(5).replace('-', '/')}</td>${cell(r.v, r.est, dec)}${p ? chg(r.v - p.v, p.v, dec) : '<td></td><td></td>'}</tr>`; }
+  $('#dailyTbl').innerHTML = h + '</tbody>'; moreBtn('#dailyMore', 'daily', n, ser.length);
+}
+function renderWeekly(ser, unit, dec) {
+  if (!ser.length) { $('#weeklyTbl').innerHTML = ''; return; }
+  const wk = new Map(); for (const r of ser) wk.set(weekKey(r.date), r);
+  const arr = [...wk.entries()];
+  let h = `<thead><tr><th>週（週一起）</th><th>週末數值（${unit}）</th><th>漲跌</th><th>幅度</th></tr></thead><tbody>`;
+  const n = limOf('weekly', arr.length);
+  for (let i = arr.length - 1; i >= arr.length - n; i--) { const [k, r] = arr[i], p = arr[i - 1] && arr[i - 1][1];
+    h += `<tr><td class="num">${k.slice(5).replace('-', '/')}</td>${cell(r.v, r.est, dec)}${p ? chg(r.v - p.v, p.v, dec) : '<td></td><td></td>'}</tr>`; }
+  $('#weeklyTbl').innerHTML = h + '</tbody>'; moreBtn('#weeklyMore', 'weekly', n, arr.length);
+}
+function cell(v, est, d = 1) { return `<td class="num${est ? ' est' : ''}">${v == null ? '' : fmt(v, d)}</td>`; }
+function renderAll(all) {
+  if (!all.length) { $('#allTbl').innerHTML = '<tbody><tr><td class="empty">還沒有紀錄</td></tr></tbody>'; $('#allList').innerHTML = '<li class="empty">還沒有紀錄</li>'; $('#allMore').hidden = true; return; }
+  renderAllList(all);
+  let h = `<thead><tr><th>日期</th><th>股票</th><th>期貨</th><th>美股（美元）</th><th>借出</th><th>合計（${U()}）</th><th>備註</th></tr></thead><tbody>`;
+  for (let i = all.length - 1; i >= 0; i--) { const r = all[i], t = sumOf(r);
+    h += `<tr class="click" data-date="${r.date}" tabindex="0"><td class="num">${r.date.replace(/-/g, '/')}</td>${cell(r.stock)}${cell(r.fut, r.futEst)}${cell(r.us, r.usEst, 0)}${cell(r.lent, r.lentEst)}${cell(t && t.v, t && t.est)}<td style="text-align:left">${(r.note || '').replace(/</g, '&lt;')}</td></tr>`; }
+  $('#allTbl').innerHTML = h + '</tbody>';
+}
+function renderPreview(res) {
+  const { entries, warnings } = res;
+  $('#previewPanel').hidden = false;
+  $('#previewTitle').textContent = `解析出 ${entries.length} 筆` + (entries.length ? `（${entries[0].date.replace(/-/g, '/')} 到 ${entries[entries.length - 1].date.replace(/-/g, '/')}）` : '');
+  $('#previewWarn').innerHTML = warnings.length ? `<div class="warn">請確認這些地方：<ul>${warnings.map(w => `<li>${w.date.replace(/-/g, '/')}：${w.msg}</li>`).join('')}</ul></div>` : '';
+  let h = '<thead><tr><th>日期</th><th>股票</th><th>期貨</th><th>美股（美元）</th><th>借出</th></tr></thead><tbody>';
+  for (const e of entries) h += `<tr><td class="num">${e.date.replace(/-/g, '/')}</td>${cell(e.stock)}${cell(e.fut)}${cell(e.us, false, 0)}${cell(e.lent)}</tr>`;
+  $('#previewTbl').innerHTML = h + '</tbody>';
+  $('#importMerge').disabled = $('#importReplace').disabled = !entries.length;
+}
+
+function renderAllList(all) {
+  const n = Math.min(all.length, lim.all); let h = '';
+  for (let i = all.length - 1; i >= all.length - n; i--) { const r = all[i], e = r.raw, t = sumOf(r);
+    const vals = ITEMS.filter(it => e[it.k] != null).map(it => `<span class="num" style="--c:var(${it.c})"><i>${it.name}</i>${fmt(e[it.k], decOf(it.k))}${it.k === 'us' ? ' 美元' : ''}</span>`).join('');
+    h += `<li data-date="${r.date}" tabindex="0"><div class="top"><span class="dt num">${r.date.replace(/-/g, '/')}</span><span class="sum num">合計 <b>${t ? fmt(t.v) : '—'}</b> ${U()}</span></div><div class="vals">${vals}</div>${r.note ? `<div class="nt">${r.note.replace(/</g, '&lt;')}</div>` : ''}</li>`; }
+  $('#allList').innerHTML = h; moreBtn('#allMore', 'all', n, all.length);
+}
+
+/* ---------- 儲存 ---------- */
+function setSaveState(t) { $('#saveState').textContent = t; }
+function persist() {
+  const payload = { entries: state.entries, settings: state.settings };
+  try { localStorage.setItem(LS, JSON.stringify(payload)); } catch (e) {}
+  if (!docRef) { setSaveState('目前只存在這個瀏覽器裡。'); return; }
+  clearTimeout(pending);
+  pending = setTimeout(async () => {
+    try { pending = null; await docRef.set(payload); setSaveState('已同步到你的帳號，只有你看得到。'); }
+    catch (e) { setSaveState(e.code === 'quota_exceeded' ? '雲端空間已滿，資料暫存在這個瀏覽器。' : '雲端同步失敗，資料暫存在這個瀏覽器，下次修改會再試一次。'); }
+  }, 400);
+}
+function load(payload) {
+  if (!payload) return;
+  if (Array.isArray(payload.entries)) state.entries = payload.entries.slice().sort((a, b) => a.date < b.date ? -1 : 1);
+  if (payload.settings) {
+    const st = payload.settings;
+    if (st.rate) state.settings.rate = st.rate;
+    if (st.fill) state.settings.fill = st.fill;
+    state.settings.unit = st.unit || '';
+    if (st.cmp) state.settings.cmp = { ...state.settings.cmp, ...st.cmp };
+    if (st.include) state.settings.include = { ...state.settings.include, ...st.include };
+    else if (st.incLent) state.settings.include.lent = st.incLent === 'yes';
+  }
+  syncSettingsUI(); render();
+}
+function syncSettingsUI() { $('#rate').value = state.settings.rate; $('#fill').value = state.settings.fill; $('#unit').value = state.settings.unit || ''; }
+function upsert(list) { const m = new Map(state.entries.map(e => [e.date, e])); for (const e of list) m.set(e.date, e); state.entries = [...m.values()].sort((a, b) => a.date < b.date ? -1 : 1); }
+
+/* ---------- 表單 ---------- */
+const numOrNull = v => { if (v == null) return null; const t = String(v).trim().replace(/[−－–]/g, '-').replace(/[＋+%％\s,]/g, ''); if (t === '' || t === '-') return null; const n = +t; return isNaN(n) ? null : n; };
+// 正負號切換：iPhone 的數字鍵盤沒有負號，用旁邊的 ± 按鈕切換
+function syncPm() { document.querySelectorAll('.pm').forEach(b => b.classList.toggle('neg', $('#' + b.dataset.for).value.trim().startsWith('-'))); }
+document.querySelectorAll('.pm').forEach(b => {
+  b.addEventListener('pointerdown', ev => ev.preventDefault()); // 不讓輸入框失去焦點、鍵盤收起
+  b.addEventListener('click', () => {
+    const inp = $('#' + b.dataset.for); let v = inp.value.trim().replace(/[−－–]/g, '-');
+    inp.value = v.startsWith('-') ? v.slice(1) : '-' + v;
+    syncPm(); inp.focus(); const L = inp.value.length; try { inp.setSelectionRange(L, L); } catch (e) {}
+  });
+});
+document.querySelectorAll('.pct').forEach(inp => inp.addEventListener('input', () => {
+  const v = inp.value, clean = v.replace(/[−－–]/g, '-').replace(/[^0-9.\-]/g, '').replace(/(?!^)-/g, '');
+  if (clean !== v) inp.value = clean; syncPm();
+}));
+function fillForm(e) {
+  $('#fDate').value = e ? e.date : new Date(Date.now() - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 10);
+  $('#fStock').value = e?.stock ?? ''; $('#fFut').value = e?.fut ?? ''; $('#fUs').value = e?.us ?? ''; $('#fLent').value = e?.lent ?? ''; $('#fTwse').value = e?.twse ?? ''; $('#fTpex').value = e?.tpex ?? ''; $('#fTsmc').value = e?.tsmc ?? ''; $('#fNote').value = e?.note ?? '';
+  $('#delBtn').hidden = !e; $('#formTitle').textContent = e ? `修改 ${e.date.replace(/-/g, '/')}` : '新增一筆';
+  syncPm();
+}
+$('#fDate').addEventListener('change', () => { const d = $('#fDate').value, e = state.entries.find(x => x.date === d); if (e) fillForm(e); else { $('#delBtn').hidden = true; $('#formTitle').textContent = '新增一筆'; } });
+$('#entryForm').addEventListener('submit', ev => {
+  ev.preventDefault();
+  if (['#fStock', '#fFut', '#fUs', '#fLent', '#fTwse', '#fTpex', '#fTsmc'].every(id => $(id).value === '')) { toast('至少填一項數字'); return; }
+  const e = { date: $('#fDate').value, stock: numOrNull($('#fStock').value), fut: numOrNull($('#fFut').value), us: numOrNull($('#fUs').value), lent: numOrNull($('#fLent').value), twse: numOrNull($('#fTwse').value), tpex: numOrNull($('#fTpex').value), tsmc: numOrNull($('#fTsmc').value), note: $('#fNote').value.trim() };
+  upsert([e]); persist(); render(); fillForm(e); toast(`已儲存 ${e.date.replace(/-/g, '/')}`);
+});
+$('#clearBtn').addEventListener('click', () => fillForm(null));
+$('#delBtn').addEventListener('click', async () => {
+  const d = $('#fDate').value; if (!(await ask(`確定刪除 ${d.replace(/-/g, '/')} 的紀錄？`, '刪除'))) return;
+  state.entries = state.entries.filter(e => e.date !== d); persist(); render(); fillForm(null); toast('已刪除');
+});
+$('#allList').addEventListener('click', ev => { const li = ev.target.closest('li[data-date]'); if (!li) return; fillForm(state.entries.find(e => e.date === li.dataset.date)); $('#entryForm').scrollIntoView({ behavior: 'smooth', block: 'start' }); });
+$('#allList').addEventListener('keydown', ev => { if (ev.key === 'Enter') ev.target.closest('li[data-date]')?.click(); });
+$('#dailyMore').addEventListener('click', () => { lim.daily += STEP.daily; render(); });
+$('#weeklyMore').addEventListener('click', () => { lim.weekly += STEP.weekly; render(); });
+$('#allMore').addEventListener('click', () => { lim.all += STEP.all; render(); });
+mq.addEventListener?.('change', () => render());
+$('#allTbl').addEventListener('click', ev => { const tr = ev.target.closest('tr[data-date]'); if (!tr) return; fillForm(state.entries.find(e => e.date === tr.dataset.date)); $('#entryForm').scrollIntoView({ behavior: 'smooth', block: 'start' }); });
+$('#allTbl').addEventListener('keydown', ev => { if (ev.key === 'Enter') ev.target.closest('tr[data-date]')?.click(); });
+
+/* ---------- 匯入 ---------- */
+let parsed = null;
+$('#importFile').addEventListener('change', ev => { const f = ev.target.files[0]; if (!f) return; const r = new FileReader(); r.onload = () => { $('#importText').value = r.result; parsed = parseLedger(r.result); renderPreview(parsed); }; r.readAsText(f, 'utf-8'); });
+$('#previewBtn').addEventListener('click', () => { parsed = parseLedger($('#importText').value); renderPreview(parsed); });
+function mergeFields(list) {
+  const m = new Map(state.entries.map(e => [e.date, e]));
+  for (const e of list) { const old = m.get(e.date) || {}; const add = {}; for (const [k, v] of Object.entries(e)) if (v != null && v !== '') add[k] = v; m.set(e.date, { ...old, ...add }); }
+  state.entries = [...m.values()].sort((a, b) => a.date < b.date ? -1 : 1);
+}
+$('#importMerge').addEventListener('click', () => { if (!parsed) return; mergeFields(parsed.entries); persist(); render(); toast(`已匯入 ${parsed.entries.length} 筆`); switchTab('overview'); });
+$('#importReplace').addEventListener('click', async () => { if (!parsed || !(await ask('會刪除目前所有紀錄，改成這份檔案的內容。確定嗎？', '清空並匯入'))) return; state.entries = []; upsert(parsed.entries); persist(); render(); toast(`已匯入 ${parsed.entries.length} 筆`); switchTab('overview'); });
+
+/* ---------- 匯出 ---------- */
+function csv() { const v = x => x == null ? '' : x; const u = U(); return `\ufeff日期,股票(${u}),期貨(${u}),美股(美元),借出(${u}),合計(${u}),大盤(%),上櫃(%),台積電(%),備註\n` + computed().map(r => { const e = r.raw, t = sumOf(r); return [r.date, v(e.stock), v(e.fut), v(e.us), v(e.lent), t ? t.v.toFixed(2) : '', v(e.twse), v(e.tpex), v(e.tsmc), `"${(r.note || '').replace(/"/g, '""')}"`].join(','); }).join('\n'); }
+function txt() { return state.entries.map(e => { const p = []; const u = U(); if (e.stock != null) p.push(`股票${e.stock}${u}`); if (e.fut != null) p.push(`期貨${e.fut}${u}`); if (e.us != null) p.push(`美股${e.us}美`); let t = p.join(' '); if (e.lent != null) t += `（借${e.lent}${u === '元' ? '元' : ''}）`; if (e.twse != null) t += ` 大盤${e.twse > 0 ? '+' : ''}${e.twse}%`; if (e.tpex != null) t += ` 上櫃${e.tpex > 0 ? '+' : ''}${e.tpex}%`; if (e.tsmc != null) t += ` 台積電${e.tsmc > 0 ? '+' : ''}${e.tsmc}%`; if (e.note) t += ` ${e.note}`; return e.date.replace(/-/g, '') + '\n' + t.trim(); }).join('\n'); }
+async function save(name, text) {
+  if (!downloads) {
+    // 一般網頁（例如 GitHub Pages）：直接用瀏覽器下載
+    const url = URL.createObjectURL(new Blob([text], { type: 'text/plain;charset=utf-8' }));
+    const a = document.createElement('a'); a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000); return;
+  }
+  try { await downloads.save({ filename: name, data: new Blob([text], { type: 'text/plain;charset=utf-8' }) }); } catch (e) { if (e && e.code !== 'cancelled' && e.code !== 'declined') toast('沒有下載'); }
+}
+const stamp = () => new Date().toISOString().slice(0, 10).replace(/-/g, '');
+$('#expCsv').addEventListener('click', () => save(`投資總資產_${stamp()}.csv`, csv()));
+$('#expTxt').addEventListener('click', () => save(`投資總資產流水帳_${stamp()}.txt`, txt()));
+
+/* ---------- 清除 ---------- */
+async function wipe(cloudToo = true) {
+  clearTimeout(pending); pending = null;
+  state.entries = []; try { localStorage.removeItem(LS); } catch (e) {}
+  // 清掉匯入區的殘留文字與預覽
+  $('#importText').value = ''; $('#importFile').value = ''; parsed = null; $('#previewPanel').hidden = true;
+  $('#localNotice').hidden = true; fillForm(null); render();
+  if (docRef && cloudToo) {
+    // 寫入空白版本（而不是刪掉），其他裝置打開時才會知道已清除，不會把舊資料傳回來
+    try { await docRef.set({ entries: [], settings: state.settings, clearedAt: Date.now() }); setSaveState('已清除，帳號裡沒有紀錄。'); }
+    catch (e) { toast('雲端清除失敗，請稍後再試'); setSaveState('雲端清除失敗，請稍後再按一次。'); return false; }
+  } else setSaveState(docRef ? '已清除這台裝置上的紀錄。' : '已清除這台裝置上的紀錄。');
+  return true;
+}
+$('#wipeBtn').addEventListener('click', async () => { if (await ask('確定刪除全部紀錄？這個動作無法復原。', '全部刪除')) { const ok = await wipe(true); if (ok) toast('已清除全部紀錄'); } });
+$('#localDiscard').addEventListener('click', async () => { if (await ask('確定從這台裝置刪除這些紀錄？', '刪除')) { await wipe(false); toast('已從這台裝置刪除'); } });
+$('#localUpload').addEventListener('click', () => { $('#localNotice').hidden = true; persist(); toast('已上傳到你的帳號'); });
+
+/* ---------- 其他控制 ---------- */
+function switchTab(t) { document.querySelectorAll('nav.tabs button').forEach(b => b.setAttribute('aria-selected', b.dataset.tab === t)); ['overview', 'records', 'import'].forEach(x => $('#tab-' + x).hidden = x !== t); if (t === 'overview') render(); }
+document.querySelectorAll('nav.tabs button').forEach(b => b.addEventListener('click', () => switchTab(b.dataset.tab)));
+$('#rangeSeg').addEventListener('click', ev => { const b = ev.target.closest('button'); if (!b) return; state.range = +b.dataset.range; document.querySelectorAll('#rangeSeg button').forEach(x => x.setAttribute('aria-pressed', x === b)); render(); });
+$('#inclChips').addEventListener('click', ev => { const b = ev.target.closest('button'); if (!b) return; const k = b.dataset.k; state.settings.include[k] = !state.settings.include[k]; persist(); render(); });
+$('#cmpChips').addEventListener('click', ev => { const b = ev.target.closest('button'); if (!b) return; const k = b.dataset.k; state.settings.cmp[k] = !state.settings.cmp[k]; persist(); render(); });
+$('#vsBody').addEventListener('click', ev => { if (ev.target.id === 'vsMore') { lim.vs += STEP.vs; render(); } });
+$('#cards').addEventListener('click', ev => { const b = ev.target.closest('.card'); if (!b) return; state.view = b.dataset.view; render(); });
+$('#rate').addEventListener('change', () => { const v = +$('#rate').value; if (v > 0) { state.settings.rate = v; persist(); render(); } });
+$('#fill').addEventListener('change', () => { state.settings.fill = $('#fill').value; persist(); render(); });
+$('#unit').addEventListener('change', () => { state.settings.unit = $('#unit').value; persist(); render(); });
+matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', render);
+
+/* ---------- 啟動 ---------- */
+syncSettingsUI(); fillForm(null);
+try { const s = localStorage.getItem(LS); if (s) load(JSON.parse(s)); } catch (e) {}
+render(); setSaveState('目前只存在這個瀏覽器裡。');
+(async () => {
+  if (!window.claude || !window.claude.use) return;
+  claude.use('downloads').then(d => { downloads = d; if (!d) { $('#expCsv').hidden = $('#expTxt').hidden = true; setSaveState(($('#saveState').textContent) + ' 這個檢視不支援下載。'); } });
+  const [d, u] = await Promise.all([claude.use('db'), claude.use('user')]);
+  if (!d || !u) return;
+  const id = await u.id(); if (!id) return;
+  db = d; docRef = db.doc(`data/users/${id}/ledger`);
+  try {
+    const snap = await docRef.get();
+    if (snap.exists) { applyCloud(snap.data()); setSaveState('已同步到你的帳號，只有你看得到。'); }
+    else if (state.entries.length) {
+      $('#localNoticeText').textContent = `這台裝置上有 ${state.entries.length} 筆紀錄，但你的帳號裡沒有資料。要上傳到帳號，還是從這台裝置刪除？`;
+      $('#localNotice').hidden = false; setSaveState('這台裝置上的紀錄尚未同步。');
+    }
+    else setSaveState('已連上你的帳號，存檔後只有你看得到。');
+  } catch (e) { setSaveState('暫時連不上雲端，資料先存在這個瀏覽器。'); }
+  docRef.onSnapshot(sn => {
+    if (pending || sn.metadata.hasPendingWrites || !sn.exists) return;
+    applyCloud(sn.data());
+  }, () => {});
+})();
+function applyCloud(data) {
+  // 雲端是唯一的正本：直接取代這台裝置的暫存
+  state.entries = [];
+  load(data);
+  $('#localNotice').hidden = true;
+  try { localStorage.setItem(LS, JSON.stringify({ entries: state.entries, settings: state.settings })); } catch (e) {}
+}
+</script>
+</body>
+</html>
