@@ -389,13 +389,13 @@ header.top .title{flex:1 1 auto;min-width:0}
 
   <div id="tab-import" hidden>
     <section class="panel">
-      <h2>貼上或選擇流水帳檔案</h2>
+      <h2>貼上或選擇流水帳、CSV 檔案</h2>
       <textarea id="importText" placeholder="20261006&#10;779.5（期貨5.5）"></textarea>
       <div class="btns" style="margin-top:10px">
-        <label class="btn" style="flex-direction:row;color:var(--ink);font-size:15px">選擇 .txt 檔<input type="file" id="importFile" accept=".txt,text/plain" hidden></label>
+        <label class="btn" style="flex-direction:row;color:var(--ink);font-size:15px">選擇檔案（.txt／.csv）<input type="file" id="importFile" accept=".txt,.csv,text/plain,text/csv,text/comma-separated-values,application/vnd.ms-excel" hidden></label>
         <button class="btn" id="previewBtn">解析預覽</button>
       </div>
-      <p class="hint">支援的寫法：「股票960萬 期貨17.6萬 美股3308美」、「950萬 17萬 2848美」、「752.5萬+2.4萬期」、「751.2+3.2（借1.5）」、「（“）」代表借出同上、「779.5（期貨5.5）」，大盤可以寫「大盤+1.2%」「上櫃-0.3%」「台積電+2.1%」。日期打錯或「忘記算」會列在提醒裡。</p>
+      <p class="hint">也可以直接選「下載 CSV」存下來的檔案。流水帳支援的寫法：「股票960萬 期貨17.6萬 美股3308美」、「950萬 17萬 2848美」、「752.5萬+2.4萬期」、「751.2+3.2（借1.5）」、「（“）」代表借出同上、「779.5（期貨5.5）」，大盤可以寫「大盤+1.2%」「上櫃-0.3%」「台積電+2.1%」。日期打錯或「忘記算」會列在提醒裡。</p>
     </section>
     <section class="panel" id="previewPanel" hidden>
       <h2 id="previewTitle"></h2>
@@ -868,8 +868,40 @@ $('#allTbl').addEventListener('keydown', ev => { if (ev.key === 'Enter') ev.targ
 
 /* ---------- 匯入 ---------- */
 let parsed = null;
-$('#importFile').addEventListener('change', ev => { const f = ev.target.files[0]; if (!f) return; const r = new FileReader(); r.onload = () => { $('#importText').value = r.result; parsed = parseLedger(r.result); renderPreview(parsed); }; r.readAsText(f, 'utf-8'); });
-$('#previewBtn').addEventListener('click', () => { parsed = parseLedger($('#importText').value); renderPreview(parsed); });
+// 匯入「下載 CSV」產生的檔案：依表頭欄名對應，數字照原樣讀入
+function parseCsv(text) {
+  const rows = []; let row = [], cell = '', q = false;
+  text = text.replace(/^﻿/, '').replace(/\r/g, '');
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (q) { if (c === '"') { if (text[i + 1] === '"') { cell += '"'; i++; } else q = false; } else cell += c; }
+    else if (c === '"') q = true; else if (c === ',') { row.push(cell); cell = ''; } else if (c === '\n') { row.push(cell); rows.push(row); row = []; cell = ''; } else cell += c;
+  }
+  if (cell || row.length) { row.push(cell); rows.push(row); }
+  const head = (rows.shift() || []).map(h => h.trim());
+  const col = re => head.findIndex(h => re.test(h));
+  const idx = { date: col(/^日期/), stock: col(/^股票/), fut: col(/^期貨/), us: col(/^美股/), lent: col(/^借出/), twse: col(/^大盤/), tpex: col(/^上櫃/), tsmc: col(/^台積電/), note: col(/^備註/) };
+  const num = v => { if (v == null) return null; const t = String(v).trim().replace(/,/g, '').replace(/[−－]/g, '-').replace(/%/g, ''); return t === '' || isNaN(+t) ? null : +t; };
+  const entries = [], warnings = [];
+  if (idx.date < 0) return { entries, warnings: [{ date: '----', msg: '找不到「日期」欄，這不像是本工具下載的 CSV' }] };
+  for (const r of rows) {
+    if (!r.some(x => String(x).trim())) continue;
+    let d = String(r[idx.date] || '').trim().replace(/[/.]/g, '-');
+    const m = d.match(/^(\d{4})-?(\d{1,2})-?(\d{1,2})$/);
+    if (!m) { warnings.push({ date: d || '----', msg: '日期看不懂，略過' }); continue; }
+    d = `${m[1]}-${m[2].padStart(2, '0')}-${m[3].padStart(2, '0')}`;
+    const e = { date: d };
+    for (const k of ['stock', 'fut', 'us', 'lent', 'twse', 'tpex', 'tsmc']) e[k] = idx[k] >= 0 ? num(r[idx[k]]) : null;
+    e.note = idx.note >= 0 ? String(r[idx.note] || '').trim() : '';
+    if (['stock', 'fut', 'us', 'lent', 'twse', 'tpex', 'tsmc'].every(k => e[k] == null)) { warnings.push({ date: d, msg: '沒有任何數字，略過' }); continue; }
+    entries.push(e);
+  }
+  entries.sort((a, b) => a.date < b.date ? -1 : 1);
+  return { entries, warnings };
+}
+const parseAny = t => /^﻿?\s*"?日期"?\s*,/.test(t) ? parseCsv(t) : parseLedger(t);
+$('#importFile').addEventListener('change', ev => { const f = ev.target.files[0]; if (!f) return; const r = new FileReader(); r.onload = () => { $('#importText').value = r.result; parsed = parseAny(r.result); renderPreview(parsed); }; r.readAsText(f, 'utf-8'); });
+$('#previewBtn').addEventListener('click', () => { parsed = parseAny($('#importText').value); renderPreview(parsed); });
 function mergeFields(list) {
   const m = new Map(state.entries.map(e => [e.date, e]));
   for (const e of list) { const old = m.get(e.date) || {}; const add = {}; for (const [k, v] of Object.entries(e)) if (v != null && v !== '') add[k] = v; m.set(e.date, { ...old, ...add, updatedAt: Date.now() }); }
