@@ -352,6 +352,7 @@ input:focus,textarea:focus,select:focus{outline:none;border-color:var(--form-foc
             <button type="button" class="btn danger" id="delBtn" hidden>刪除這天</button>
           </div>
         </form>
+        <p class="hint" id="mktNote"></p>
         <p class="hint">選到已經有紀錄的日期會自動帶出原本的數字。四項資產至少填一項；大盤、上櫃、台積電填當天的漲跌百分比，跌就加負號。</p>
       </section>
       <section class="panel">
@@ -546,18 +547,36 @@ function weekdaysBetween(a, b) {
   return n;
 }
 const BENCH = [{ k: 'twse', name: '大盤' }, { k: 'tpex', name: '上櫃' }, { k: 'tsmc', name: '台積電' }];
-const hasBench = e => BENCH.some(b => e[b.k] != null);
+// 自動抓的盤後資料（market.json，由 GitHub 每天更新）；手動填的數字優先
+let market = {};
+const benchOf = (e, k) => e[k] ?? market[e.date]?.[k] ?? null;
+const hasBench = e => BENCH.some(b => benchOf(e, b.k) != null);
+async function loadMarket() {
+  try {
+    const r = await fetch('market.json?t=' + Date.now(), { cache: 'no-store' });
+    if (!r.ok) return;
+    const j = await r.json(); market = j.days || {};
+    $('#mktNote') && ($('#mktNote').textContent = j.updated ? `大盤、上櫃、台積電的漲跌會自動帶入（盤後資料更新於 ${j.updated}）。手動填的數字會優先使用。` : '');
+    render(); syncMktPh();
+  } catch (e) {}
+}
+function syncMktPh() {
+  const m = market[$('#fDate').value] || {};
+  [['fTwse', 'twse', '例如 1.2'], ['fTpex', 'tpex', '例如 0.3'], ['fTsmc', 'tsmc', '例如 2.1']].forEach(([id, k, ph]) => {
+    $('#' + id).placeholder = m[k] != null ? `自動：${m[k] > 0 ? '+' : ''}${m[k]}` : ph;
+  });
+}
 function vsRows(all) {
   const out = [];
   // 有大盤、上櫃或台積電資料的日子就是交易日，用來判斷兩筆紀錄之間隔了幾個交易日
-  const tdays = state.entries.filter(hasBench).map(e => e.date);
+  const tdays = [...new Set([...Object.keys(market), ...state.entries.filter(hasBench).map(e => e.date)])];
   const span = (a, b) => { const n = tdays.filter(d => d > a && d <= b).length; return n || weekdaysBetween(a, b); };
   for (let i = 1; i < all.length; i++) {
     const r = all[i], p = all[i - 1], raw = r.raw;
     if (!hasBench(raw)) continue;
     const a = cmpOf(r), b = cmpOf(p);
     const row = { date: r.date, asset: a != null && b ? (a - b) / Math.abs(b) * 100 : null, span: span(p.date, r.date) };
-    for (const x of BENCH) row[x.k] = raw[x.k] ?? null;
+    for (const x of BENCH) row[x.k] = benchOf(raw, x.k);
     out.push(row);
   }
   return out;
@@ -804,9 +823,9 @@ function fillForm(e) {
   $('#fDate').value = e ? e.date : new Date(Date.now() - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 10);
   $('#fStock').value = e?.stock ?? ''; $('#fFut').value = e?.fut ?? ''; $('#fUs').value = e?.us ?? ''; $('#fLent').value = e?.lent ?? ''; $('#fTwse').value = e?.twse ?? ''; $('#fTpex').value = e?.tpex ?? ''; $('#fTsmc').value = e?.tsmc ?? ''; $('#fNote').value = e?.note ?? '';
   $('#delBtn').hidden = !e; $('#formTitle').textContent = e ? `修改 ${e.date.replace(/-/g, '/')}` : '新增一筆';
-  syncPm();
+  syncPm(); syncMktPh();
 }
-$('#fDate').addEventListener('change', () => { const d = $('#fDate').value, e = state.entries.find(x => x.date === d); if (e) fillForm(e); else { $('#delBtn').hidden = true; $('#formTitle').textContent = '新增一筆'; } });
+$('#fDate').addEventListener('change', () => { syncMktPh(); const d = $('#fDate').value, e = state.entries.find(x => x.date === d); if (e) fillForm(e); else { $('#delBtn').hidden = true; $('#formTitle').textContent = '新增一筆'; } });
 $('#entryForm').addEventListener('submit', ev => {
   ev.preventDefault();
   if (['#fStock', '#fFut', '#fUs', '#fLent', '#fTwse', '#fTpex', '#fTsmc'].every(id => $(id).value === '')) { toast('至少填一項數字'); return; }
@@ -887,7 +906,7 @@ $('#unit').addEventListener('change', () => { state.settings.unit = $('#unit').v
 matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', render);
 
 /* ---------- 啟動 ---------- */
-syncSettingsUI(); fillForm(null);
+syncSettingsUI(); fillForm(null); loadMarket();
 try { const s = localStorage.getItem(LS); if (s) load(JSON.parse(s)); } catch (e) {}
 render(); setSaveState('目前只存在這個瀏覽器裡。');
 (async () => {
