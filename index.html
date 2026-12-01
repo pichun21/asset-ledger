@@ -284,6 +284,15 @@ input:focus,textarea:focus,select:focus{outline:none;border-color:var(--form-foc
 .sync-btn[data-state="off"] .dot{display:none}
 header.top .title{flex:1 1 auto;min-width:0}
 @media (max-width:760px){header.top{gap:10px 8px}.sync-btn{order:0;margin-left:auto}}
+.ver{margin:28px 0 8px;padding-top:14px;border-top:1px solid var(--line);font-size:12.5px;color:var(--sub);text-align:center}
+.ver b{color:var(--ink);font-weight:600}
+.ver details{margin-top:6px}
+.ver summary{cursor:pointer;display:inline-block}
+.ver ul{text-align:left;max-width:520px;margin:8px auto 0;padding-left:18px;line-height:1.7}
+.ver li span{font-family:var(--f-mono,monospace);color:var(--ink)}
+.newver{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(16px + env(safe-area-inset-bottom));z-index:60;display:flex;align-items:center;gap:12px;background:var(--total,#1b2a4a);color:#fff;padding:10px 12px 10px 16px;border-radius:12px;box-shadow:0 6px 24px rgba(0,0,0,.25);font-size:14px;width:max-content;max-width:calc(100% - 32px)}
+.newver[hidden]{display:none}
+.newver .btn{white-space:nowrap;background:#fff;color:#1b2a4a;border-color:#fff}
 </style>
 </head>
 <body>
@@ -418,7 +427,12 @@ header.top .title{flex:1 1 auto;min-width:0}
       </div>
     </section>
   </div>
+  <footer class="ver">
+    <div><span id="verTxt"></span></div>
+    <details><summary>更新紀錄</summary><ul id="verLog"></ul></details>
+  </footer>
 </div>
+<div class="newver" id="newVer" hidden><span id="newVerTxt"></span><button type="button" class="btn primary" id="newVerBtn">重新整理</button></div>
 <div class="toast" id="toast" role="status"></div>
 <div class="modal" id="modal" hidden role="dialog" aria-modal="true" aria-labelledby="modalMsg">
   <div class="box"><p id="modalMsg"></p><div class="btns"><button class="btn" id="modalNo">取消</button><button class="btn dangerfill" id="modalYes">確定</button></div></div>
@@ -1162,6 +1176,32 @@ function applyCloud(data) {
   $('#localNotice').hidden = true;
   try { localStorage.setItem(LS, JSON.stringify({ entries: state.entries, settings: state.settings })); } catch (e) {}
 }
+
+/* ---------- 版本 ---------- */
+// 每次更新：改 VERSION、在 CHANGES 最上面加一行，並把 version.json 改成同一個版本號
+const VERSION = '1.3';
+const CHANGES = [
+  ['1.3', '2026/12/01', '加上版本號；有新版時畫面下方會提示重新整理'],
+  ['1.2', '2026/12/01', '和大盤比的勝負改成每年 12/31 結算，可選幾年到幾年合計'],
+  ['1.1', '2026/12/01', '支援匯入 CSV；下午兩點前不採用當天的盤中數字'],
+  ['1.0', '2026/12/01', '網站版上線：Google 登入雲端同步、大盤／上櫃／台積電盤後漲跌自動帶入'],
+];
+$('#verTxt').innerHTML = `目前版本 <b>v${VERSION}</b>（${CHANGES[0][1]} 更新）`;
+$('#verLog').innerHTML = CHANGES.map(([v, d, t]) => `<li><span>v${v}</span>　${d}　${t}</li>`).join('');
+async function checkVersion() {
+  try {
+    const r = await fetch('version.json?t=' + Date.now(), { cache: 'no-store' });
+    if (!r.ok) return;
+    const j = await r.json();
+    if (j.version && j.version !== VERSION) {
+      $('#newVerTxt').textContent = `有新版本 v${j.version}`;
+      $('#newVer').hidden = false;
+    }
+  } catch (e) {}
+}
+$('#newVerBtn').addEventListener('click', () => { location.replace(location.pathname + '?v=' + Date.now()); });
+checkVersion();
+document.addEventListener('visibilitychange', () => { if (!document.hidden) checkVersion(); });
 </script>
 </body>
 </html>
