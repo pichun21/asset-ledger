@@ -157,6 +157,10 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-vis
 .vs-sum td{font-size:14px}
 .vs-sum td:first-child{font-weight:500}
 .vs-sum b{font-weight:600}
+.vs-sum .badge{font-size:11.5px;padding:1px 6px;vertical-align:1px}
+.vs-past{margin:0 0 14px}
+.vs-past summary{cursor:pointer;font-size:14px;font-weight:500;color:var(--sub);padding:4px 0}
+.vs-past .vs-sum{margin-top:8px}
 .badge{display:inline-block;font-size:12px;font-weight:600;padding:0 6px;border-radius:4px;margin-left:4px;border:1px solid currentColor}
 td.gap{color:var(--est);font-size:12px}
 @media (max-width:760px){.vs-today{grid-template-columns:1fr 1fr}.vs-cell .v{font-size:21px}.vs-cell{padding:9px 10px}.m-hide{display:none}}
@@ -615,15 +619,28 @@ function renderVs(all) {
     <div class="vs-cell"><div class="k">我的資產</div><div class="v num ${cls(l.asset)}">${pp(l.asset)}</div><div class="r">&nbsp;</div></div>`;
   for (const b of BENCH) h += `<div class="vs-cell"><div class="k">${b.name}</div><div class="v num ${cls(l[b.k])}">${pp(l[b.k])}</div><div class="r num">${vd(l.asset, l[b.k])}</div></div>`;
   h += '</div>';
-  // 區間統計（只算單日、資料齊全的日子）
-  const range = state.range ? rows.filter(r => r.date >= inRange(rows.map(x => ({ date: x.date })))[0]?.date) : rows;
-  const stat = b => {
+  // 年度結算：每年 12/31 結算，新的一年從 0 勝 0 敗重新開始（只算單日、資料齊全的日子）
+  const nowY = new Date().toLocaleDateString('sv', { timeZone: 'Asia/Taipei' }).slice(0, 4);
+  const years = [...new Set(rows.map(r => r.date.slice(0, 4)))].sort().reverse();
+  const stat = (b, yr) => {
     let w = 0, lo = 0, ca = 1, ci = 1, n = 0;
-    for (const r of range) { if (r.span > 1 || r.asset == null || r[b.k] == null) continue; n++; const d = Math.round((r.asset - r[b.k]) * 100) / 100; if (d > 0) w++; else if (d < 0) lo++; ca *= 1 + r.asset / 100; ci *= 1 + r[b.k] / 100; }
-    return n ? `<tr><td>${b.name}</td><td class="num"><b class="up">${w}</b> 勝 <b class="down">${lo}</b> 敗</td><td class="num ${cls(ca - 1)}">${pp((ca - 1) * 100)}</td><td class="num ${cls(ci - 1)}">${pp((ci - 1) * 100)}</td></tr>` : '';
+    for (const r of yr) { if (r.span > 1 || r.asset == null || r[b.k] == null) continue; n++; const d = Math.round((r.asset - r[b.k]) * 100) / 100; if (d > 0) w++; else if (d < 0) lo++; ca *= 1 + r.asset / 100; ci *= 1 + r[b.k] / 100; }
+    if (!n) return '';
+    const res = w > lo ? '<span class="badge up">勝</span>' : w < lo ? '<span class="badge down">敗</span>' : '<span class="badge flat">平</span>';
+    return `<tr><td>${b.name}</td><td class="num"><b class="up">${w}</b> 勝 <b class="down">${lo}</b> 敗 ${res}</td><td class="num ${cls(ca - 1)}">${pp((ca - 1) * 100)}</td><td class="num ${cls(ci - 1)}">${pp((ci - 1) * 100)}</td></tr>`;
   };
-  const sums = BENCH.map(stat).filter(Boolean).join('');
-  if (sums) h += `<table class="vs-sum"><thead><tr><th>區間累計</th><th>勝負</th><th>我的資產</th><th>對方</th></tr></thead><tbody>${sums}</tbody></table><p class="hint" style="margin:6px 0 14px">依上方圖表選的區間計算；和前一筆隔了好幾個交易日的日子不列入勝負。</p>`;
+  const yearTable = y => {
+    const yr = rows.filter(r => r.date.startsWith(y));
+    const sums = BENCH.map(b => stat(b, yr)).filter(Boolean).join('');
+    if (!sums) return '';
+    const done = y < nowY;
+    return `<table class="vs-sum"><thead><tr><th>${y} 年${done ? '<span class="badge flat" style="margin-left:6px">已結算</span>' : '<span class="badge" style="margin-left:6px">進行中</span>'}</th><th>勝負</th><th>我的資產</th><th>對方</th></tr></thead><tbody>${sums}</tbody></table>`;
+  };
+  const cur = years[0];
+  h += yearTable(cur);
+  h += `<p class="hint" style="margin:6px 0 14px">每年 12/31 結算，隔年 1/1 起重新計算勝負；「勝／敗」看這一年贏的天數多還是輸的天數多。和前一筆隔了好幾個交易日的日子不列入勝負。</p>`;
+  const past = years.slice(1).map(yearTable).filter(Boolean);
+  if (past.length) h += `<details class="vs-past"><summary>歷年結算（${past.length} 年）</summary>${past.join('')}</details>`;
   // 明細：手機只顯示差距欄
   const n = limOf('vs', rows.length);
   h += '<div class="scroll tall"><table><thead><tr><th>日期</th><th>我的資產</th>' + BENCH.map(b => `<th class="m-hide">${b.name}</th><th>比${b.name}</th>`).join('') + '</tr></thead><tbody>';
