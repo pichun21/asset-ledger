@@ -5,6 +5,12 @@ on:
     # 台灣時間週一到週五 14:40、16:40、19:40（UTC 06:40、08:40、11:40），多跑幾次以防延遲
     - cron: "40 6,8,11 * * 1-5"
   workflow_dispatch:
+  # 更新抓資料的程式或排程本身時，也立刻跑一次
+  push:
+    branches: [main]
+    paths:
+      - scripts/**
+      - .github/workflows/market.yml
 
 permissions:
   contents: write
