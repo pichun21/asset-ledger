@@ -29,6 +29,11 @@ def fetch(symbol):
 
 
 def to_pct(closes):
+    # 收盤 13:30 之後還有盤後交易與最終收盤價更新，14:00 以前不採用「今天」那根 K 棒，避免存到盤中數字
+    now = datetime.now(TZ)
+    today = now.strftime("%Y-%m-%d")
+    if now.hour < 14 and today in closes:
+        closes = {d: c for d, c in closes.items() if d != today}
     days = sorted(closes)
     return {d: round((closes[d] / closes[p] - 1) * 100, 2) for p, d in zip(days, days[1:])}
 
