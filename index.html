@@ -264,6 +264,15 @@ input:focus,textarea:focus,select:focus{outline:none;border-color:var(--form-foc
 .hero .incl button{justify-content:center;padding:6px 4px;white-space:nowrap;min-width:0;background:rgba(255,255,255,.04)}
 .hero .incl button[aria-pressed="true"]{background:rgba(255,255,255,.14)}
 @media (max-width:760px){.hero .incl{flex-basis:100%;max-width:none}}
+.sync-btn{order:3;display:inline-flex;align-items:center;gap:7px;font:inherit;font-size:13.5px;font-weight:500;color:var(--ink);background:transparent;border:1px solid var(--line);border-radius:999px;padding:6px 14px;cursor:pointer;white-space:nowrap}
+.sync-btn .dot{width:8px;height:8px;border-radius:50%;background:var(--sub)}
+.sync-btn[data-state="ok"] .dot{background:var(--down)}
+.sync-btn[data-state="busy"] .dot,.sync-btn[data-state="pending"] .dot{background:#d9a23a}
+.sync-btn[data-state="err"] .dot,.sync-btn[data-state="auth"] .dot{background:var(--up)}
+.sync-btn[data-state="off"]{background:var(--btn);color:var(--on-btn);border-color:var(--btn)}
+.sync-btn[data-state="off"] .dot{display:none}
+header.top .title{flex:1 1 auto;min-width:0}
+@media (max-width:760px){header.top{gap:10px 8px}.sync-btn{order:0;margin-left:auto}}
 </style>
 </head>
 <body>
@@ -272,6 +281,7 @@ input:focus,textarea:focus,select:focus{outline:none;border-color:var(--form-foc
     <div class="title">
       <h1 id="asof">投資總資產紀錄</h1>
     </div>
+    <button type="button" class="sync-btn" id="syncBtn" data-state="off"><span class="dot"></span><span id="syncLbl">登入 Google</span></button>
     <nav class="tabs" role="tablist">
       <button role="tab" aria-selected="true" data-tab="overview">總覽</button>
       <button role="tab" aria-selected="false" data-tab="records">每日紀錄</button>
@@ -356,6 +366,9 @@ input:focus,textarea:focus,select:focus{outline:none;border-color:var(--form-foc
         <p class="hint">選到已經有紀錄的日期會自動帶出原本的數字。四項資產至少填一項；大盤、上櫃、台積電填當天的漲跌百分比，跌就加負號。</p>
       </section>
       <section class="panel">
+        <h2>雲端同步</h2>
+        <p class="hint" id="syncInfo" style="margin-top:-4px"></p>
+        <div class="btns" style="margin:10px 0 22px"><button class="btn" id="logoutBtn" hidden>登出 Google</button></div>
         <h2>匯出與備份</h2>
         <div class="btns">
           <button class="btn" id="expCsv">下載 CSV</button>
@@ -461,6 +474,7 @@ const lim = { daily: STEP.daily, weekly: STEP.weekly, all: STEP.all, vs: STEP.vs
 const limOf = (k, n) => mq.matches ? Math.min(n, lim[k]) : n;
 function moreBtn(id, k, shown, total) { const b = $(id); if (!b) return; b.hidden = !mq.matches || shown >= total; b.textContent = `再顯示 ${Math.min(STEP[k], total - shown)} 筆（還有 ${total - shown} 筆）`; }
 const LS = 'asset-ledger-v1';
+state.meta = { deleted: {}, wipedAt: 0, settingsAt: 0 };
 
 // 金額單位：settings.unit 為 'wan'（萬）或 'yuan'（元）；沒設定時依資料大小自動判斷
 function unitMode() {
@@ -776,10 +790,15 @@ function renderAllList(all) {
 
 /* ---------- 儲存 ---------- */
 function setSaveState(t) { $('#saveState').textContent = t; }
+let lastSettingsJson = '';
 function persist() {
-  const payload = { entries: state.entries, settings: state.settings };
+  const sj = JSON.stringify(state.settings);
+  if (lastSettingsJson && sj !== lastSettingsJson) state.meta.settingsAt = Date.now();
+  lastSettingsJson = sj;
+  const payload = { entries: state.entries, settings: state.settings, meta: state.meta };
   try { localStorage.setItem(LS, JSON.stringify(payload)); } catch (e) {}
-  if (!docRef) { setSaveState('目前只存在這個瀏覽器裡。'); return; }
+  if (gSync.cfg()) { scheduleSync(); return; }
+  if (!docRef) { setSaveState('目前只存在這個瀏覽器裡。登入 Google 就能在手機和電腦之間同步。'); return; }
   clearTimeout(pending);
   pending = setTimeout(async () => {
     try { pending = null; await docRef.set(payload); setSaveState('已同步到你的帳號，只有你看得到。'); }
@@ -788,6 +807,7 @@ function persist() {
 }
 function load(payload) {
   if (!payload) return;
+  if (payload.meta) state.meta = { deleted: {}, wipedAt: 0, settingsAt: 0, ...payload.meta };
   if (Array.isArray(payload.entries)) state.entries = payload.entries.slice().sort((a, b) => a.date < b.date ? -1 : 1);
   if (payload.settings) {
     const st = payload.settings;
@@ -801,7 +821,7 @@ function load(payload) {
   syncSettingsUI(); render();
 }
 function syncSettingsUI() { $('#rate').value = state.settings.rate; $('#fill').value = state.settings.fill; $('#unit').value = state.settings.unit || ''; }
-function upsert(list) { const m = new Map(state.entries.map(e => [e.date, e])); for (const e of list) m.set(e.date, e); state.entries = [...m.values()].sort((a, b) => a.date < b.date ? -1 : 1); }
+function upsert(list) { const now = Date.now(); const m = new Map(state.entries.map(e => [e.date, e])); for (const e of list) m.set(e.date, { ...e, updatedAt: now }); state.entries = [...m.values()].sort((a, b) => a.date < b.date ? -1 : 1); }
 
 /* ---------- 表單 ---------- */
 const numOrNull = v => { if (v == null) return null; const t = String(v).trim().replace(/[−－–]/g, '-').replace(/[＋+%％\s,]/g, ''); if (t === '' || t === '-') return null; const n = +t; return isNaN(n) ? null : n; };
@@ -835,7 +855,7 @@ $('#entryForm').addEventListener('submit', ev => {
 $('#clearBtn').addEventListener('click', () => fillForm(null));
 $('#delBtn').addEventListener('click', async () => {
   const d = $('#fDate').value; if (!(await ask(`確定刪除 ${d.replace(/-/g, '/')} 的紀錄？`, '刪除'))) return;
-  state.entries = state.entries.filter(e => e.date !== d); persist(); render(); fillForm(null); toast('已刪除');
+  state.entries = state.entries.filter(e => e.date !== d); state.meta.deleted[d] = Date.now(); persist(); render(); fillForm(null); toast('已刪除');
 });
 $('#allList').addEventListener('click', ev => { const li = ev.target.closest('li[data-date]'); if (!li) return; fillForm(state.entries.find(e => e.date === li.dataset.date)); $('#entryForm').scrollIntoView({ behavior: 'smooth', block: 'start' }); });
 $('#allList').addEventListener('keydown', ev => { if (ev.key === 'Enter') ev.target.closest('li[data-date]')?.click(); });
@@ -852,11 +872,11 @@ $('#importFile').addEventListener('change', ev => { const f = ev.target.files[0]
 $('#previewBtn').addEventListener('click', () => { parsed = parseLedger($('#importText').value); renderPreview(parsed); });
 function mergeFields(list) {
   const m = new Map(state.entries.map(e => [e.date, e]));
-  for (const e of list) { const old = m.get(e.date) || {}; const add = {}; for (const [k, v] of Object.entries(e)) if (v != null && v !== '') add[k] = v; m.set(e.date, { ...old, ...add }); }
+  for (const e of list) { const old = m.get(e.date) || {}; const add = {}; for (const [k, v] of Object.entries(e)) if (v != null && v !== '') add[k] = v; m.set(e.date, { ...old, ...add, updatedAt: Date.now() }); }
   state.entries = [...m.values()].sort((a, b) => a.date < b.date ? -1 : 1);
 }
 $('#importMerge').addEventListener('click', () => { if (!parsed) return; mergeFields(parsed.entries); persist(); render(); toast(`已匯入 ${parsed.entries.length} 筆`); switchTab('overview'); });
-$('#importReplace').addEventListener('click', async () => { if (!parsed || !(await ask('會刪除目前所有紀錄，改成這份檔案的內容。確定嗎？', '清空並匯入'))) return; state.entries = []; upsert(parsed.entries); persist(); render(); toast(`已匯入 ${parsed.entries.length} 筆`); switchTab('overview'); });
+$('#importReplace').addEventListener('click', async () => { if (!parsed || !(await ask('會刪除目前所有紀錄，改成這份檔案的內容。確定嗎？', '清空並匯入'))) return; state.meta.wipedAt = Date.now() - 1; state.entries = []; upsert(parsed.entries); persist(); render(); toast(`已匯入 ${parsed.entries.length} 筆`); switchTab('overview'); });
 
 /* ---------- 匯出 ---------- */
 function csv() { const v = x => x == null ? '' : x; const u = U(); return `\ufeff日期,股票(${u}),期貨(${u}),美股(美元),借出(${u}),合計(${u}),大盤(%),上櫃(%),台積電(%),備註\n` + computed().map(r => { const e = r.raw, t = sumOf(r); return [r.date, v(e.stock), v(e.fut), v(e.us), v(e.lent), t ? t.v.toFixed(2) : '', v(e.twse), v(e.tpex), v(e.tsmc), `"${(r.note || '').replace(/"/g, '""')}"`].join(','); }).join('\n'); }
@@ -878,6 +898,7 @@ $('#expTxt').addEventListener('click', () => save(`投資總資產流水帳_${st
 async function wipe(cloudToo = true) {
   clearTimeout(pending); pending = null;
   state.entries = []; try { localStorage.removeItem(LS); } catch (e) {}
+  if (cloudToo) { state.meta.wipedAt = Date.now(); state.meta.deleted = {}; persist(); }
   // 清掉匯入區的殘留文字與預覽
   $('#importText').value = ''; $('#importFile').value = ''; parsed = null; $('#previewPanel').hidden = true;
   $('#localNotice').hidden = true; fillForm(null); render();
@@ -891,6 +912,128 @@ async function wipe(cloudToo = true) {
 $('#wipeBtn').addEventListener('click', async () => { if (await ask('確定刪除全部紀錄？這個動作無法復原。', '全部刪除')) { const ok = await wipe(true); if (ok) toast('已清除全部紀錄'); } });
 $('#localDiscard').addEventListener('click', async () => { if (await ask('確定從這台裝置刪除這些紀錄？', '刪除')) { await wipe(false); toast('已從這台裝置刪除'); } });
 $('#localUpload').addEventListener('click', () => { $('#localNotice').hidden = true; persist(); toast('已上傳到你的帳號'); });
+
+/* ---------- Google 登入與雲端硬碟同步 ----------
+   和「頁間日子」同一組 Google 用戶端：資料存在各自 Google 雲端硬碟的應用程式專用空間（看不到其他檔案），
+   檔名 asset-ledger.json。用整頁跳轉登入，手機和桌機都能用。 */
+const GOOGLE_CLIENT_ID = '330656430235-1hln7rdro9vgbqgv547g2nggvbeen4d6.apps.googleusercontent.com';
+const G_SCOPE = 'https://www.googleapis.com/auth/drive.appdata openid email';
+const SYNC_FILE = 'asset-ledger.json';
+const lsGet = k => { try { return localStorage.getItem(k); } catch (e) { return null; } };
+const lsSet = (k, v) => { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch (e) {} };
+const gSync = {
+  cfg() { try { return JSON.parse(lsGet('al-sync') || 'null'); } catch (e) { return null; } },
+  token() { try { const t = JSON.parse(lsGet('al-gtoken') || 'null'); return t && t.exp > Date.now() + 60000 ? t.t : null; } catch (e) { return null; } },
+  busy: false, again: false, timer: null,
+};
+function redirectUri() { return new URL('./', location.href.split('#')[0].split('?')[0]).href; }
+function googleLogin(silent) {
+  const state = Math.random().toString(36).slice(2) + Date.now().toString(36);
+  lsSet('al-gstate', JSON.stringify({ state, silent: !!silent }));
+  const p = new URLSearchParams({ client_id: GOOGLE_CLIENT_ID, redirect_uri: redirectUri(), response_type: 'token', scope: G_SCOPE, include_granted_scopes: 'true', state });
+  const hint = gSync.cfg()?.email;
+  if (silent) p.set('prompt', 'none'); else if (!hint) p.set('prompt', 'select_account');
+  if (hint) p.set('login_hint', hint);
+  location.assign('https://accounts.google.com/o/oauth2/v2/auth?' + p);
+}
+function googleReturn() {
+  const h = location.hash || ''; if (!/(access_token|error)=/.test(h)) return false;
+  const q = new URLSearchParams(h.slice(1)); let saved = null; try { saved = JSON.parse(lsGet('al-gstate') || 'null'); } catch (e) {}
+  if (!saved || q.get('state') !== saved.state) return false;
+  lsSet('al-gstate', null); history.replaceState(null, '', location.href.split('#')[0]);
+  if (q.get('error')) {
+    if (saved.silent) { lsSet('al-silent', String(Date.now())); syncUi('auth'); }
+    else { syncUi(gSync.cfg() ? 'auth' : 'off'); toast(q.get('error') === 'access_denied' ? '已取消 Google 登入' : 'Google 登入沒有完成'); }
+    return true;
+  }
+  if (!String(q.get('scope') || '').includes('drive.appdata')) { syncUi('off'); toast('登入時請勾選允許存取「應用程式本身的設定資料」，才能同步'); return true; }
+  lsSet('al-gtoken', JSON.stringify({ t: q.get('access_token'), exp: Date.now() + (Number(q.get('expires_in')) || 3600) * 1000 }));
+  (async () => {
+    let email = gSync.cfg()?.email || '';
+    try { email = (await (await gfetch('https://www.googleapis.com/oauth2/v3/userinfo')).json()).email || email; } catch (e) {}
+    const first = !gSync.cfg();
+    lsSet('al-sync', JSON.stringify({ email }));
+    const ok = await syncNow();
+    if (ok && first && !saved.silent) toast(`已登入 ${email}，紀錄會自動同步`);
+  })();
+  return true;
+}
+async function gfetch(url, opts = {}) {
+  const t = gSync.token(); if (!t) { const e = new Error('需要重新登入'); e.auth = true; throw e; }
+  const r = await fetch(url, { ...opts, cache: 'no-store', headers: { ...(opts.headers || {}), Authorization: 'Bearer ' + t } });
+  if (r.status === 401 || r.status === 403) { lsSet('al-gtoken', null); const e = new Error('需要重新登入'); e.auth = true; throw e; }
+  if (!r.ok) throw new Error('Google 雲端硬碟回應錯誤 ' + r.status);
+  return r;
+}
+const DRIVE = 'https://www.googleapis.com/drive/v3/files', UPLOAD = 'https://www.googleapis.com/upload/drive/v3/files';
+async function cloudFile() {
+  const j = await (await gfetch(`${DRIVE}?spaces=appDataFolder&q=${encodeURIComponent(`name='${SYNC_FILE}'`)}&fields=files(id,modifiedTime)&orderBy=modifiedTime desc`)).json();
+  return (j.files || [])[0] || null;
+}
+async function cloudRead(f) { return f ? (await gfetch(`${DRIVE}/${f.id}?alt=media`)).json() : null; }
+async function cloudWrite(f, data) {
+  const json = JSON.stringify(data);
+  if (f) { await gfetch(`${UPLOAD}/${f.id}?uploadType=media`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: json }); return; }
+  const b = 'al' + Math.random().toString(36).slice(2);
+  const body = new Blob([`--${b}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify({ name: SYNC_FILE, parents: ['appDataFolder'] })}\r\n--${b}\r\nContent-Type: application/json\r\n\r\n`, json, `\r\n--${b}--`]);
+  await gfetch(`${UPLOAD}?uploadType=multipart&fields=id`, { method: 'POST', headers: { 'Content-Type': `multipart/related; boundary=${b}` }, body });
+}
+// 合併兩邊的紀錄：同一天以較晚修改的為準；刪除和「清除全部」也會同步
+function mergeData(a, b) {
+  const ma = a?.meta || {}, mb = b?.meta || {};
+  const wipedAt = Math.max(ma.wipedAt || 0, mb.wipedAt || 0);
+  const deleted = { ...(ma.deleted || {}) };
+  for (const [d, t] of Object.entries(mb.deleted || {})) deleted[d] = Math.max(deleted[d] || 0, t);
+  const m = new Map();
+  for (const e of [...(a?.entries || []), ...(b?.entries || [])]) { const o = m.get(e.date); if (!o || (e.updatedAt || 0) > (o.updatedAt || 0)) m.set(e.date, e); }
+  const entries = [...m.values()].filter(e => (e.updatedAt || 0) >= wipedAt && !(deleted[e.date] && deleted[e.date] >= (e.updatedAt || 0))).sort((x, y) => x.date < y.date ? -1 : 1);
+  for (const d of Object.keys(deleted)) if (deleted[d] < wipedAt) delete deleted[d];
+  const useB = (mb.settingsAt || 0) > (ma.settingsAt || 0);
+  return { entries, settings: (useB ? b?.settings : a?.settings) || a?.settings || b?.settings, meta: { wipedAt, deleted, settingsAt: Math.max(ma.settingsAt || 0, mb.settingsAt || 0) } };
+}
+const canon = d => JSON.stringify({ e: d?.entries || [], s: d?.settings || {}, m: d?.meta || {} });
+async function syncNow() {
+  if (!gSync.cfg()) return false;
+  if (gSync.busy) { gSync.again = true; return false; }
+  gSync.busy = true; syncUi('busy');
+  try {
+    const f = await cloudFile(), cloud = await cloudRead(f);
+    const local = { entries: state.entries, settings: state.settings, meta: state.meta };
+    const merged = cloud ? mergeData(local, cloud) : local;
+    if (canon(merged) !== canon(local)) {
+      state.entries = merged.entries; state.meta = merged.meta;
+      if (merged.settings) load({ settings: merged.settings }); lastSettingsJson = JSON.stringify(state.settings);
+      try { localStorage.setItem(LS, JSON.stringify(merged)); } catch (e) {}
+      render();
+    }
+    if (!cloud || canon(merged) !== canon(cloud)) await cloudWrite(f, merged);
+    lsSet('al-last', String(Date.now())); syncUi('ok'); return true;
+  } catch (e) {
+    syncUi(e.auth ? 'auth' : 'err', e.message); return false;
+  } finally {
+    gSync.busy = false;
+    if (gSync.again) { gSync.again = false; setTimeout(syncNow, 300); }
+  }
+}
+function scheduleSync() { syncUi(gSync.token() ? 'pending' : 'auth'); clearTimeout(gSync.timer); if (gSync.token()) gSync.timer = setTimeout(syncNow, 1200); }
+function syncUi(st, msg) {
+  const cfg = gSync.cfg(), btn = $('#syncBtn'); if (!btn) return;
+  const lbl = { off: '登入 Google', ok: '已同步', busy: '同步中…', pending: '待同步', err: '同步失敗', auth: '重新連線' }[st] || '登入 Google';
+  btn.dataset.state = st; $('#syncLbl').textContent = lbl;
+  const last = Number(lsGet('al-last')) || 0;
+  btn.title = cfg ? `${cfg.email || 'Google 帳號'}${last ? '，上次同步 ' + new Date(last).toLocaleString('zh-TW', { hour12: false }) : ''}${msg ? '（' + msg + '）' : ''}` : '用 Google 帳號登入，紀錄會存到你的 Google 雲端硬碟';
+  $('#syncInfo').textContent = cfg ? `已登入 ${cfg.email || 'Google 帳號'}。紀錄會存到你自己的 Google 雲端硬碟（應用程式專用空間，別人看不到），手機和電腦會自動同步。${last ? '上次同步：' + new Date(last).toLocaleString('zh-TW', { hour12: false }) + '。' : ''}${st === 'auth' ? '登入已過期，按上方「重新連線」。' : st === 'err' ? '同步失敗：' + (msg || '') : ''}`
+    : '還沒登入。紀錄只存在這個瀏覽器；用 Google 帳號登入後，會存到你自己的 Google 雲端硬碟，換手機或電腦都看得到。';
+  $('#logoutBtn').hidden = !cfg;
+  if (cfg) setSaveState(st === 'ok' ? '已同步到你的 Google 雲端硬碟。' : st === 'pending' || st === 'busy' ? '正在同步…' : '這台裝置上有修改還沒同步。');
+}
+$('#syncBtn').addEventListener('click', () => { const c = gSync.cfg(); if (!c || !gSync.token()) googleLogin(false); else syncNow(); });
+$('#logoutBtn').addEventListener('click', async () => {
+  if (!(await ask('要登出 Google 嗎？這台裝置上的紀錄會保留，但不會再同步。', '登出'))) return;
+  const t = gSync.token(); if (t) fetch('https://oauth2.googleapis.com/revoke?token=' + encodeURIComponent(t), { method: 'POST', mode: 'no-cors' }).catch(() => {});
+  ['al-sync', 'al-gtoken', 'al-last'].forEach(k => lsSet(k, null)); syncUi('off'); toast('已登出');
+});
+addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && gSync.cfg() && gSync.token()) syncNow(); });
 
 /* ---------- 其他控制 ---------- */
 function switchTab(t) { document.querySelectorAll('nav.tabs button').forEach(b => b.setAttribute('aria-selected', b.dataset.tab === t)); ['overview', 'records', 'import'].forEach(x => $('#tab-' + x).hidden = x !== t); if (t === 'overview') render(); }
@@ -907,6 +1050,16 @@ matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', render);
 
 /* ---------- 啟動 ---------- */
 syncSettingsUI(); fillForm(null); loadMarket();
+setTimeout(() => {
+  lastSettingsJson = JSON.stringify(state.settings);
+  if (googleReturn()) return;
+  const cfg = gSync.cfg();
+  if (!cfg) { syncUi('off'); return; }
+  if (gSync.token()) { syncNow(); return; }
+  // 登入過但權杖過期：每 30 分鐘最多自動悄悄重新連線一次
+  const lastTry = Number(lsGet('al-silent')) || 0;
+  if (Date.now() - lastTry > 30 * 60 * 1000) { lsSet('al-silent', String(Date.now())); googleLogin(true); } else syncUi('auth');
+}, 0);
 try { const s = localStorage.getItem(LS); if (s) load(JSON.parse(s)); } catch (e) {}
 render(); setSaveState('目前只存在這個瀏覽器裡。');
 (async () => {
